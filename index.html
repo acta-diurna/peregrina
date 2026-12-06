@@ -15,14 +15,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Bodoni+Moda:ital,wght@1,500&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-<link rel="stylesheet" href="app.css?v=20261206-1916">
-<script>window.PG_API="https://script.google.com/macros/s/AKfycbyGkLvSxnbKtbPn5tLGc91GGkeHA7J9jmO8tARI9xXAlO6z2j_XJ67kn9pCjvv8NM9WeQ/exec";window.PG_BUILD="20261206-1916"</script>
+<link rel="stylesheet" href="app.css?v=20261206-1932">
+<script>window.PG_API="https://script.google.com/macros/s/AKfycbyGkLvSxnbKtbPn5tLGc91GGkeHA7J9jmO8tARI9xXAlO6z2j_XJ67kn9pCjvv8NM9WeQ/exec";window.PG_BUILD="20261206-1932"</script>
 </head>
 <body>
 <div class="app" id="app">
   <header class="top">
     <h1 class="logo"><i></i><b style="font-weight:inherit">Peregrina</b></h1>
-    <div class="hdr"><button class="ib" id="gear" aria-label="設定"><span class="ti ti-settings"></span></button></div>
+    <div class="hdr"><button class="ib" id="findBtn" aria-label="探す"><span class="ti ti-search"></span></button><button class="ib" id="gear" aria-label="設定"><span class="ti ti-settings"></span></button></div>
   </header>
   <main>
     <section class="scr on" id="s-home">
@@ -97,7 +97,25 @@
         <p class="note" style="text-align:center;margin-top:6px">ページの端をつまんで横に引くか、ボタンでめくれます。御朱印を押すと詳細が開きます。</p>
       </div>
     </section>
-    <section class="scr" id="s-stat"><div class="later" id="laterStat"></div></section>
+    <section class="scr" id="s-stat">
+      <div class="chips" id="yrChips" style="margin-top:6px"></div>
+      <div class="figs" id="stFigs" style="grid-template-columns:repeat(4,minmax(0,1fr))"></div>
+      <h2><span id="stBarT">月別の参拝と御朱印</span> <small id="stMax"></small></h2>
+      <div class="bars two" id="bars"></div>
+      <div class="bx" id="bx"></div>
+      <div class="lg"><span><i></i>参拝</span><span><i class="k"></i>御朱印</span></div>
+      <h2>都道府県 <small id="stPref"></small></h2>
+      <div id="prefRank"></div>
+      <h2>神社とお寺</h2>
+      <div class="split" id="split"></div>
+      <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--mute)" id="splitLb"></div>
+      <h2>よく行く寺社</h2>
+      <div id="shRank"></div>
+      <h2>曜日と季節</h2>
+      <div class="wk" id="wkGrid"></div>
+      <div class="wk" id="ssGrid" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-top:12px"></div>
+      <p class="note" id="wkNote"></p>
+    </section>
   </main>
   <nav class="tabs" aria-label="画面">
     <button class="tab on" data-go="home" aria-label="ホーム"><span class="ti ti-home"></span></button>
@@ -123,6 +141,7 @@
     </form>
   </div></div>
 
+  <div class="ov" id="ovFind"><div class="ovin" id="findBody"></div></div>
   <div class="ov" id="ovShrine"><div class="ovin" id="shrineBody"></div></div>
   <div class="ov" id="ovPick"><div class="ovin"><div class="ovh"><button class="ib" id="pkBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt" id="pkHead">地図で位置を決める</div></div><p class="note" style="margin:4px 0 8px">地図を動かして、真ん中の十字を寺社に合わせてください。</p><div class="map"><div id="pmap"></div><div class="cross" aria-hidden="true"></div><div class="mzoom"><button type="button" id="pkHere" aria-label="現在地へ移動"><span class="ti ti-current-location"></span></button></div></div><div class="err" id="pkErr" role="alert"></div><button type="button" class="btn pri" id="pkSave" style="width:100%;margin-top:10px">ここにする</button></div></div>
   <div class="ov" id="ovG"><div class="ovin" id="gBody"></div></div>
@@ -172,6 +191,6 @@
 <div class="phv" id="phv" role="dialog" aria-label="写真"><img id="phvImg" alt=""><button type="button" class="ib" id="phvX" aria-label="閉じる"><span class="ti ti-x"></span></button><div id="phvMsg"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <div class="askbg" id="askBg"><div class="asksh" role="alertdialog" aria-modal="true" aria-labelledby="askMsg"><p id="askMsg"></p><button type="button" class="btn pri" id="askOk" style="background:#C8402F;border-color:#C8402F;color:#fff"></button><button type="button" class="btn" id="askNo">やめる</button></div></div>
-<script src="app.js?v=20261206-1916"></script>
+<script src="app.js?v=20261206-1932"></script>
 </body>
 </html>

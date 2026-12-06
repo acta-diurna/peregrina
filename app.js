@@ -92,7 +92,7 @@ document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
 const cache = () => { if (D) LS.set('pg.data', JSON.stringify(D)); };
 
 function renderAll() {
-  renderHome(); renderShelf(); renderMap(); if (AF && $('s-add').classList.contains('on')) renderAdd();
+  renderHome(); renderShelf(); renderMap(); renderStat(); if ($('ovFind').classList.contains('on')) { renderFindF(); renderFindRes(); } if (AF && $('s-add').classList.contains('on')) renderAdd();
   // 開いている画面も今のデータで描き直す
   if (!$('openView').hidden) { if (bookById(bk.id)) openBook(bk.id, null); else showShelf(); }
   if ($('ovShrine').classList.contains('on')) { if (curSh && shById(curSh)) openShrine(curSh, true); else $('ovShrine').classList.remove('on'); }
@@ -115,7 +115,122 @@ function renderHome() {
   fillPhotos($('homeBody'));
 }
 const later = (id, icon, title, text) => { $(id).innerHTML = `<span class="ti ti-${icon}"></span><b>${title}</b>${text}`; };
-later('laterStat', 'chart-bar', '統計', '記録が入るようになってから作ります。');
+/* ---- 統計（暦年。今年・去年・全期間） ---- */
+let stYr = 'this';
+const ymd = d => String(d || '').split('-').map(Number);
+const WD = '日月火水木金土';
+function renderStat() {
+  const Y = new Date().getFullYear(), V = D ? D.visits : [];
+  const yk = stYr === 'this' ? String(Y) : stYr === 'last' ? String(Y - 1) : 'all';
+  $('yrChips').innerHTML = [['this', '今年'], ['last', '去年'], ['all', '全期間']].map(y => `<button type="button" class="chip${y[0] === stYr ? ' on' : ''}" data-yr="${y[0]}" aria-pressed="${y[0] === stYr}">${y[1]}${y[0] !== 'all' ? '（' + (y[0] === 'this' ? Y : Y - 1) + '）' : ''}</button>`).join('');
+  const vs = V.filter(v => yk === 'all' || String(v.d).startsWith(yk));
+  const S = id => shById(id) || {};
+  const gn = vs.reduce((a, v) => a + (v.g || []).length, 0);
+  const pf = new Set(vs.map(v => S(v.s).p).filter(Boolean));
+  const sh = new Set(vs.map(v => v.s));
+  $('stFigs').innerHTML = [[vs.length, '参拝'], [gn, '御朱印'], [sh.size, '寺社'], [pf.size + '<small style="font-size:13px;color:var(--mute)"> / 47</small>', '都道府県']].map(f => `<div class="fig3"><b>${f[0]}</b><span>${f[1]}</span></div>`).join('');
+  // 棒：今年・去年は月別、全期間は年別（記録のない年も間に入れる）
+  let lb, pick;
+  if (yk === 'all') {
+    const ys = V.map(v => +String(v.d).slice(0, 4)).filter(Boolean);
+    const a = Math.min(Y - 4, ...ys), b = Math.max(Y, ...ys);
+    lb = Array.from({ length: Math.min(b - a + 1, 30) }, (_, k) => String(b - Math.min(b - a, 29) + k));
+    pick = l => V.filter(v => String(v.d).startsWith(l));
+  } else {
+    lb = Array.from({ length: 12 }, (_, k) => String(k + 1));
+    pick = l => vs.filter(v => ymd(v.d)[1] === +l);
+  }
+  const vals = lb.map(l => pick(l).length), gv = lb.map(l => pick(l).reduce((a, v) => a + (v.g || []).length, 0));
+  const mx = Math.max(1, ...vals, ...gv);
+  $('stBarT').textContent = (yk === 'all' ? '年別' : '月別') + 'の参拝と御朱印';
+  $('stMax').textContent = vs.length ? '最多 ' + Math.max(...vals) + '回' : '';
+  const h = n => n ? `style="height:${Math.max(4, Math.round(n / mx * 85))}%"` : '';
+  $('bars').innerHTML = vals.map((n, k) => `<div title="${lb[k]}${yk === 'all' ? '年' : '月'} 参拝 ${n}・御朱印 ${gv[k]}"><i class="${n ? '' : 'z'}" ${h(n)}></i><i class="g2b${gv[k] ? '' : ' z'}" ${h(gv[k])}></i></div>`).join('');
+  $('bx').innerHTML = lb.map((l, k) => `<span>${yk !== 'all' || lb.length <= 8 ? l : k % 2 ? '' : "'" + l.slice(2)}</span>`).join('');
+  // 都道府県
+  $('stPref').textContent = pf.size + ' / 47';
+  const cnt = {}; vs.forEach(v => { const p = S(v.s).p || '不明'; cnt[p] = (cnt[p] || 0) + 1; });
+  const rk = Object.entries(cnt).sort((a, b) => b[1] - a[1] || PREFS.indexOf(a[0]) - PREFS.indexOf(b[0])).slice(0, 8), m2 = Math.max(1, ...rk.map(r => r[1]));
+  $('prefRank').innerHTML = rk.length ? rk.map(r => `<div class="hb2"><span>${esc(r[0])}</span><div class="tr"><i style="width:${Math.round(r[1] / m2 * 100)}%"></i></div><b>${r[1]}</b></div>`).join('') : '<p class="note">まだありません。</p>';
+  // 神社とお寺（そのほかは数に入れて、ラベルにだけ出す）
+  const jn = vs.filter(v => S(v.s).k === '神社').length, tr = vs.filter(v => S(v.s).k === '寺').length, ot = vs.length - jn - tr, tot = Math.max(1, vs.length);
+  $('split').innerHTML = vs.length ? `<i style="width:${jn / tot * 100}%"></i><i style="width:${tr / tot * 100}%"></i>` : '';
+  $('splitLb').innerHTML = `<span>神社 ${jn}回</span>${ot ? `<span>そのほか ${ot}回</span>` : ''}<span>お寺 ${tr}回</span>`;
+  // よく行く寺社
+  const sc = {}; vs.forEach(v => { sc[v.s] = (sc[v.s] || 0) + 1; });
+  const sr = Object.entries(sc).filter(r => shById(r[0])).sort((a, b) => b[1] - a[1]).slice(0, 5), m3 = Math.max(1, ...sr.map(r => r[1]));
+  $('shRank').innerHTML = sr.length ? sr.map((r, k) => `<div class="hb2" data-sh="${esc(r[0])}" role="button" tabindex="0" style="cursor:pointer;grid-template-columns:8em minmax(0,1fr) 2.6em"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${k + 1}. ${esc(S(r[0]).n)}</span><div class="tr"><i style="width:${Math.round(r[1] / m3 * 100)}%"></i></div><b>${r[1]}回</b></div>`).join('') : '<p class="note">まだありません。</p>';
+  // 曜日と季節
+  const wd = [0, 0, 0, 0, 0, 0, 0], ss = [0, 0, 0, 0];
+  vs.forEach(v => { const [y, m, d] = ymd(v.d); if (!y) return; wd[new Date(y, m - 1, d).getDay()]++; ss[m >= 3 && m <= 5 ? 0 : m >= 6 && m <= 8 ? 1 : m >= 9 && m <= 11 ? 2 : 3]++; });
+  const wmx = Math.max(1, ...wd), smx = Math.max(1, ...ss);
+  $('wkGrid').innerHTML = WD.split('').map((c, k) => `<div><div class="c" style="--a:${Math.round(wd[k] / wmx * 70)}">${wd[k]}</div>${c}</div>`).join('');
+  $('ssGrid').innerHTML = ['春 3–5月', '夏 6–8月', '秋 9–11月', '冬 12–2月'].map((c, k) => `<div><div class="c" style="--a:${Math.round(ss[k] / smx * 70)};aspect-ratio:2/1">${ss[k]}</div>${c}</div>`).join('');
+  const wtop = Math.max(...wd), stop = Math.max(...ss);
+  $('wkNote').textContent = vs.length ? 'いちばん多いのは' + wd.map((n, k) => n === wtop ? WD[k] : '').filter(Boolean).join('・') + '曜日、季節は' + ['春', '夏', '秋', '冬'].filter((_, k) => ss[k] === stop).join('・') + '。' : 'この期間の参拝はまだありません。';
+}
+$('yrChips').addEventListener('click', e => { const c = e.target.closest('[data-yr]'); if (c) { stYr = c.dataset.yr; renderStat(); } });
+document.addEventListener('keydown', e => { const r = e.target.closest && e.target.closest('.hb2[data-sh]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openShrine(r.dataset.sh); } });
+
+/* ---- 探す（ホームの右上の虫めがね） ---- */
+const FD = { mode: 'g', q: '', y: '', m: '', p: '', k: '', b: '', fav: false, asc: false, view: LS.get('pg.fview') === 'list' ? 'list' : 'grid' };
+const norm = t => String(t || '').replace(/[\s　・（）()]/g, '').toLowerCase();
+function openFind() {
+  $('findBody').innerHTML = `<div class="ovh"><button class="ib" id="fdBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">探す</div></div>
+  <div class="seg" id="fdMode"><button type="button" data-fm="g">御朱印</button><button type="button" data-fm="v">参拝</button></div>
+  <div class="fm"><input id="fdQ" type="search" placeholder="寺社名・読み・メモ" value="${esc(FD.q)}" aria-label="寺社名・読み・メモで探す" enterkeyhint="search"></div>
+  <div class="fdf" id="fdF"></div>
+  <div class="fdbar"><span id="fdN"></span><span style="flex:1"></span><button type="button" class="dirb" id="fdSort"></button><button type="button" class="dirb" id="fdView"></button></div>
+  <div id="fdRes"></div>`;
+  $('ovFind').classList.add('on'); $('ovFind').scrollTop = 0;
+  $('fdBack').onclick = () => $('ovFind').classList.remove('on');
+  $('fdQ').addEventListener('input', e => { FD.q = e.target.value; renderFindRes(); });
+  $('fdQ').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+  $('fdMode').onclick = e => { const b = e.target.closest('[data-fm]'); if (b) { FD.mode = b.dataset.fm; renderFindF(); renderFindRes(); } };
+  $('fdF').addEventListener('change', e => { const t = e.target; if (t.dataset.ff) { FD[t.dataset.ff] = t.value; renderFindRes(); } });
+  $('fdF').addEventListener('click', e => { if (e.target.closest('#fdFav')) { FD.fav = !FD.fav; renderFindF(); renderFindRes(); } });
+  $('fdSort').onclick = () => { FD.asc = !FD.asc; renderFindRes(); };
+  $('fdView').onclick = () => { FD.view = FD.view === 'grid' ? 'list' : 'grid'; LS.set('pg.fview', FD.view); renderFindRes(); };
+  renderFindF(); renderFindRes();
+}
+function renderFindF() {
+  const V = D ? D.visits : [];
+  $('fdMode').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.fm === FD.mode); b.setAttribute('aria-pressed', b.dataset.fm === FD.mode); });
+  const ys = [...new Set(V.map(v => String(v.d).slice(0, 4)).filter(Boolean))].sort().reverse();
+  const ps = [...new Set(V.map(v => (shById(v.s) || {}).p).filter(Boolean))].sort((a, b) => PREFS.indexOf(a) - PREFS.indexOf(b));
+  const wa = D && D.prefs && D.prefs.df === 's';
+  const sel = (f, lbl, opts) => `<select data-ff="${f}" aria-label="${lbl}"><option value="">${lbl}</option>${opts.map(o => `<option value="${esc(o[0])}"${String(FD[f]) === String(o[0]) ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
+  const yl = y => { const r = rw(+y), w = '令和' + (r === 1 ? '元' : r) + '年'; return r < 1 ? y + '年' : wa ? y + '年（' + w + '）' : w + '（' + y + '年）'; };
+  $('fdF').innerHTML = sel('y', 'すべての年', ys.map(y => [y, yl(y)]))
+    + sel('m', 'すべての月', Array.from({ length: 12 }, (_, i) => [i + 1, (i + 1) + '月']))
+    + sel('p', 'すべての都道府県', ps.map(p => [p, p]))
+    + sel('k', '神社とお寺', [['神社', '神社'], ['寺', 'お寺']])
+    + (FD.mode === 'g' ? sel('b', 'すべての御朱印帳', (D ? D.books : []).map(b => [b.id, b.n])) + `<button type="button" class="chip${FD.fav ? ' on' : ''}" id="fdFav" aria-pressed="${FD.fav}"><span class="ti ti-heart${FD.fav ? '-filled' : ''}"></span> お気に入り</button>` : '');
+}
+function findHits() {
+  const n = norm(FD.q), V = D ? D.visits : [];
+  const okV = v => { const s = shById(v.s) || {}; return !(FD.y && !String(v.d).startsWith(FD.y)) && !(FD.m && ymd(v.d)[1] !== +FD.m) && !(FD.p && s.p !== FD.p) && !(FD.k && s.k !== FD.k); };
+  const tx = v => { const s = shById(v.s) || {}; return (s.n || '') + (s.yo || '') + (s.on || '') + (v.m || ''); };
+  let out = [];
+  if (FD.mode === 'g') V.forEach(v => { if (!okV(v)) return; (v.g || []).forEach(g => { if (FD.b && g.b !== FD.b) return; if (FD.fav && !g.fav) return; if (n && !norm(tx(v) + (g.m || '')).includes(n)) return; out.push({ v, g }); }); });
+  else out = V.filter(v => okV(v) && (!n || norm(tx(v) + (v.g || []).map(g => g.m || '').join('')).includes(n))).map(v => ({ v }));
+  const c = (a, b) => (a.v.d < b.v.d ? -1 : a.v.d > b.v.d ? 1 : (a.v.created || 0) - (b.v.created || 0) || (a.g && b.g ? a.g.p - b.g.p : 0));
+  out.sort((a, b) => c(a, b) * (FD.asc ? 1 : -1));
+  return out;
+}
+function renderFindRes() {
+  const h = findHits(), sn = v => esc((shById(v.s) || {}).n || '');
+  $('fdN').textContent = h.length + (FD.mode === 'g' ? '体' : '件');
+  $('fdSort').innerHTML = `<span class="ti ti-arrows-sort"></span> ${FD.asc ? '古い順' : '新しい順'}`;
+  $('fdView').hidden = FD.mode !== 'g';
+  $('fdView').innerHTML = FD.view === 'grid' ? '<span class="ti ti-list"></span> 1行ずつ' : '<span class="ti ti-layout-grid"></span> 写真で並べる';
+  if (!h.length) { $('fdRes').innerHTML = `<p class="note">${D && D.visits.length ? '見つかりませんでした。言葉や絞り込みを変えてみてください。' : 'まだ記録がありません。'}</p>`; return; }
+  if (FD.mode === 'g' && FD.view === 'grid') $('fdRes').innerHTML = `<div class="fgrid">${h.map(x => `<div>${paper(x.v, x.g)}<div class="cap">${sn(x.v)}</div><div class="cap" style="margin-top:0">${sdate(x.v.d)}</div></div>`).join('')}</div>`;
+  else if (FD.mode === 'g') $('fdRes').innerHTML = h.map(x => `<div class="row" data-g="${esc(x.g.id)}" role="button" tabindex="0"><div class="fth">${paper(x.v, x.g, 'plain')}</div><div class="tx"><div class="t1">${sn(x.v)}${x.g.fav ? ' <span class="ti ti-heart-filled" style="color:var(--acc);font-size:13px" aria-label="お気に入り"></span>' : ''}</div><div class="t2">${dmain(x.v.d)}・${esc((bookById(x.g.b) || {}).n || '')} ${x.g.p}ページ</div></div></div>`).join('');
+  else $('fdRes').innerHTML = h.map(x => { const v = x.v, g = (v.g || [])[0]; return `<div class="row" data-sh="${esc(v.s)}" role="button" tabindex="0"><div class="fth">${g ? paper(v, g, 'plain') : '<div class="paper nog"><span class="ti ti-building-community"></span></div>'}</div><div class="tx"><div class="t1">${sn(v)}</div><div class="t2">${dmain(v.d)}${v.w ? '・' + esc(v.w) : ''}${v.m ? '・' + esc(v.m) : ''}</div></div><div class="nb">${(v.g || []).length ? '御朱印 ' + v.g.length : '参拝のみ'}</div></div>`; }).join('');
+  fillPhotos($('fdRes'));
+}
+$('findBtn').onclick = openFind;
 
 // ホームの「行きたい寺社」：時期が近いものを上に
 function wishHome() {
@@ -777,7 +892,7 @@ function openG(id, keep) {
     catch (err) { g.fav = !g.fav; openG(id, true); if (err.message !== 'AUTH') toast(msgOf(err)); }
   };
   $('gShrine').onclick = () => { $('ovG').classList.remove('on'); openShrine(v.s); };
-  $('gBook').onclick = () => { ['ovG', 'ovShrine'].forEach(o => $(o).classList.remove('on')); go('book'); openBook(g.b, g.p - 1); };
+  $('gBook').onclick = () => { ['ovG', 'ovShrine', 'ovFind'].forEach(o => $(o).classList.remove('on')); go('book'); openBook(g.b, g.p - 1); };
   $('gBody').querySelectorAll('[data-gn]').forEach(b => b.onclick = () => openG(b.dataset.gn));
 }
 
