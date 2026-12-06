@@ -189,7 +189,7 @@ html.iosf[data-skin^=d] .tabs{margin-bottom:calc(10px + max(env(safe-area-inset-
 .sk .sw i{width:20px;height:28px;border-radius:2px;background:#F3EEE2;position:relative}
 .sk .sw b{width:14px;height:14px;border-radius:50%}
 .sk .nmz{padding:7px 9px;font-size:13px}
-.ov{position:absolute;inset:0;background:var(--bg);z-index:20;overflow-y:auto;display:none}
+.ov{position:fixed;top:0;bottom:0;left:0;right:0;max-width:440px;margin:0 auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--bg);z-index:20;overflow-y:auto;display:none}
 .ov.on{display:block;animation:in .2s ease}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:30}
 .toast.on{opacity:1}

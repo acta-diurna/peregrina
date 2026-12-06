@@ -2029,3 +2029,8 @@ async function start() {
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 start();
 }
+// iPhone：キーボードを閉じたあと画面がずれたままになることがあるので、入力が終わったら位置を整える
+document.addEventListener('focusout', () => setTimeout(() => {
+  const a = document.activeElement;
+  if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) window.scrollTo(window.scrollX, window.scrollY);
+}, 60));
