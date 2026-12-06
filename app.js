@@ -80,6 +80,7 @@ function go(n) {
   scr.forEach(k => $('s-' + k).classList.toggle('on', k === n));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.go === n));
   window.scrollTo(0, 0);
+  if (n === 'map' && !$('mvPin').hidden) initMap();
 }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
   const n = b.dataset.go;
@@ -190,12 +191,156 @@ const wishRow = s => `<div class="row" data-sh="${esc(s.id)}"><span class="dot o
 let mapF = 'all';
 function renderMap() {
   const all = SH();
+  fillMapF();
   $('mCount').textContent = all.length ? all.length + '件' : '';
-  const list = all.filter(s => mapF === 'all' || (mapF === 'want' ? s.wish : visitsOf(s.id).length)).slice().sort((a, b) => (b.created || 0) - (a.created || 0));
+  const list = shownShrines().slice().sort((a, b) => (b.created || 0) - (a.created || 0));
+  const noPos = list.filter(s => s.lat == null).length;
+  $('mapNote').textContent = (noPos ? '位置がわからない寺社が ' + noPos + '件あり、地図には出ていません（寺社のページの「地図で位置を決める」から入れられます）。' : '') + '拡大すると、まだ行っていない近くの寺社も薄いピンで出ます。';
+  drawPins(); renderPref(); if (here) renderNear();
   $('mapList').innerHTML = list.map(s => { const n = visitsOf(s.id).length; return `<div class="row" data-sh="${esc(s.id)}"><span class="dot${n ? '' : ' o'}"></span><div class="tx"><div class="t1">${esc(s.n)}</div><div class="t2">${esc(kindLb(s.k))}${placeLb(s) ? '・' + esc(placeLb(s)) : ''}${s.wish && s.want ? '・' + esc(s.want) : ''}</div></div><div class="nb">${n ? n + '回' : ''}${s.wish ? (n ? '<br>' : '') + '行きたい' + (s.when ? '<br>' + s.when + '月ごろ' : '') : ''}</div></div>`; }).join('')
     || `<p class="note" style="margin:0">${all.length ? 'ありません。' : 'まだありません。上で寺社を検索して、行きたいに入れたり保存したりできます。'}</p>`;
 }
 $('mapChips').addEventListener('click', e => { const c = e.target.closest('[data-f]'); if (!c) return; mapF = c.dataset.f; $('mapChips').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === c)); renderMap(); });
+['mfY', 'mfK', 'mfB'].forEach(id => $(id).addEventListener('change', () => renderMap()));
+
+/* ---- 地図（Leaflet＋OpenStreetMap の標準の地図） ---- */
+// ピン：色で状態（行った＝朱、行きたい＝金、保存だけ＝灰）、形で種類（神社＝鳥居、お寺＝卍）。近くのまだ行っていない寺社は薄いピン
+const SHU = '#C8402F', KIN = '#C9A452', HAI = '#8C8C8C';
+const symSvg = (k, c) => k === '神社' ? `<g stroke="${c}" stroke-width="1.6" stroke-linecap="round" fill="none"><path d="M-5.5 -4 Q0 -5.4 5.5 -4"/><path d="M-4 -1.4 H4"/><path d="M-3 -4.4 V5 M3 -4.4 V5"/></g>` : k === '寺' ? `<text y="3.9" text-anchor="middle" font-size="10.5" fill="${c}" font-family="serif">卍</text>` : `<circle r="2.4" fill="${c}"/>`;
+const pinSvg = (k, col, faint, sz) => `<svg width="${sz}" height="${sz}" viewBox="-11 -11 22 22" aria-hidden="true"><circle r="9.5" fill="${faint ? '#fff' : col}" stroke="${faint ? '#777' : '#fff'}" stroke-width="${faint ? 1.2 : 1.6}"${faint ? ' stroke-dasharray="2.5 2" opacity=".9"' : ''}/>${symSvg(k, faint ? '#666' : '#fff')}</svg>`;
+const kindGuess = n => /神社|神宮|大社|宮$|社$|稲荷|八幡|天満|権現/.test(n) ? '神社' : /寺|院|堂|庵|不動|観音|大師/.test(n) ? '寺' : 'その他';
+let LM = null, LP = null, LN = null, LH = null, here = null, mapFit = false;
+function leaflet() {
+  if (window.L) return Promise.resolve();
+  return new Promise((ok, ng) => {
+    const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(c);
+    const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'; s.onload = ok; s.onerror = () => ng(new Error('地図の部品を読み込めませんでした。電波のよい所でもう一度開いてください')); document.head.appendChild(s);
+  });
+}
+const osmTiles = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' });
+async function initMap() {
+  if (LM) { LM.invalidateSize(); return; }
+  try { await leaflet(); } catch (e) { $('mapNote').textContent = e.message; return; }
+  if (LM) return;
+  LM = L.map('lmap', { zoomSnap: 0.5 }).setView([36.4, 138.4], 5);
+  osmTiles().addTo(LM); LM.attributionControl.setPrefix(false);
+  LN = L.layerGroup().addTo(LM); LP = L.layerGroup().addTo(LM); LH = L.layerGroup().addTo(LM);
+  LM.on('zoomend', () => drawPins()); LM.on('moveend', nearSoon);
+  drawPins();
+}
+function fillMapF() {
+  const y = $('mfY'), b = $('mfB'), yv = y.value, bv = b.value;
+  y.innerHTML = '<option value="">すべての年</option>' + [...new Set((D ? D.visits : []).map(v => v.d.slice(0, 4)))].sort().reverse().map(x => `<option value="${x}">${x}年</option>`).join('');
+  b.innerHTML = '<option value="">すべての帳</option>' + (D ? D.books : []).map(x => `<option value="${esc(x.id)}">${esc(x.n)}</option>`).join('');
+  y.value = yv; b.value = bv; if (y.value !== yv) y.value = ''; if (b.value !== bv) b.value = '';
+}
+const mapSel = () => { const fy = $('mfY').value, fk = $('mfK').value, fb = $('mfB').value; return { fy, fk, fb, r: !!(fy || fb) }; };
+const vMatch = (s, f) => visitsOf(s.id).filter(v => (!f.fy || v.d.startsWith(f.fy)) && (!f.fb || (v.g || []).some(g => g.b === f.fb)));
+function shownShrines() {
+  const f = mapSel();
+  return SH().filter(s => {
+    if (f.fk && s.k !== f.fk) return false;
+    const w = vMatch(s, f).length > 0;
+    return mapF === 'went' ? w : mapF === 'want' ? !f.r && s.wish : w || !f.r;
+  });
+}
+function drawPins() {
+  if (!LM) return;
+  LP.clearLayers();
+  const f = mapSel(), z = LM.getZoom(), list = shownShrines().filter(s => s.lat != null);
+  list.forEach(s => {
+    const col = vMatch(s, f).length ? SHU : s.wish ? KIN : HAI, lb = z >= 12 ? `<span class="pl">${esc(shortName(s.n))}</span>` : '';
+    L.marker([s.lat, s.lon], { title: s.n, alt: s.n, riseOnHover: true, icon: L.divIcon({ className: 'pin', html: pinSvg(s.k, col, false, 26) + lb, iconSize: [26, 26], iconAnchor: [13, 13] }) }).on('click', () => openShrine(s.id)).addTo(LP);
+  });
+  if (!mapFit && list.length) { mapFit = true; LM.fitBounds(L.latLngBounds(list.map(s => [s.lat, s.lon])).pad(0.25), { maxZoom: 13 }); }
+  const near = z >= 14 && mapF !== 'went' && !f.r;
+  $('mapLg').innerHTML = `<span>${pinSvg('神社', SHU, false, 20)}行った</span><span>${pinSvg('神社', KIN, false, 20)}行きたい</span><span>${pinSvg('寺', SHU, false, 20)}お寺</span>${near ? `<span>${pinSvg('神社', '', true, 20)}まだ行っていない寺社</span>` : ''}`;
+  nearSoon();
+}
+// 拡大したとき（14 以上）：地図の真ん中のまわりの寺社を OpenStreetMap（Photon）から
+let nearT = null, nearSeq = 0;
+function nearSoon() { clearTimeout(nearT); nearT = setTimeout(loadNear, 450); }
+async function loadNear() {
+  if (!LM) return;
+  const f = mapSel(), seq = ++nearSeq;
+  if (LM.getZoom() < 14 || mapF === 'went' || f.r) { LN.clearLayers(); return; }
+  const c = LM.getCenter(), km = Math.min(3, LM.distance(c, LM.getBounds().getNorthEast()) / 1000);
+  let j;
+  try { j = await (await fetch(`https://photon.komoot.io/reverse?lat=${c.lat.toFixed(5)}&lon=${c.lng.toFixed(5)}&limit=50&radius=${km.toFixed(2)}&osm_tag=amenity:place_of_worship`)).json(); }
+  catch (e) { return; }
+  if (seq !== nearSeq) return;
+  LN.clearLayers();
+  (j.features || []).forEach(ft => {
+    const p = ft.properties || {}; if (!p.name) return;
+    const osm = String(p.osm_type || '').charAt(0) + p.osm_id, k = kindGuess(p.name), [lon, lat] = ft.geometry.coordinates;
+    if (SH().some(s => s.osm === osm) || (f.fk && k !== f.fk)) return;
+    L.marker([lat, lon], { title: p.name, alt: p.name, icon: L.divIcon({ className: 'pin', html: pinSvg(k, '', true, 22) + `<span class="pl" style="left:22px;top:3px;color:#555">${esc(shortName(p.name))}</span>`, iconSize: [22, 22], iconAnchor: [11, 11] }) })
+      .on('click', async () => {
+        toast('「' + p.name + '」のくわしい情報を調べています…');
+        try { openForm('new', await call('shrineDetail', { osm, n: p.name, k, p: '', a: '', lat, lon })); }
+        catch (e) { if (e.message !== 'AUTH') toast(msgOf(e)); }
+      }).addTo(LN);
+  });
+}
+// 現在地：真ん中に移し、近くの行きたい寺社を近い順に
+$('mHere').onclick = () => {
+  if (!navigator.geolocation) { toast('この端末では現在地がわかりません'); return; }
+  toast('現在地を調べています…');
+  navigator.geolocation.getCurrentPosition(p => {
+    here = { lat: p.coords.latitude, lon: p.coords.longitude };
+    if (LM) { LM.setView([here.lat, here.lon], 14); LH.clearLayers(); L.marker([here.lat, here.lon], { interactive: false, icon: L.divIcon({ className: 'here', iconSize: [16, 16] }) }).addTo(LH); }
+    renderNear();
+  }, () => toast('現在地がわかりませんでした（位置情報の許可を確かめてください）'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+};
+function renderNear() {
+  if (!here) { $('nearBox').innerHTML = ''; return; }
+  const km = s => meters(here, s) / 1000;
+  const wl = SH().filter(s => s.wish && s.lat != null).sort((a, b) => km(a) - km(b)).slice(0, 10);
+  $('nearBox').innerHTML = `<h2 style="margin-top:14px">近くの行きたい寺社 <small>現在地から近い順</small></h2>` + (wl.map(s => { const k = km(s); return `<div class="row" data-sh="${esc(s.id)}"><span class="dot o"></span><div class="tx"><div class="t1">${esc(s.n)}</div><div class="t2">${esc(s.want || 'メモなし')}</div></div><div class="nb">約${k < 10 ? k.toFixed(1) : Math.round(k)}km</div></div>`; }).join('') || '<p class="note">位置のわかる行きたい寺社はまだありません。</p>') + '<button type="button" class="lnk" id="hereOff">現在地の表示をやめる</button>';
+  $('hereOff').onclick = () => { here = null; if (LH) LH.clearLayers(); renderNear(); };
+}
+// 都道府県の制覇：1回でも参拝した都道府県を塗る
+const PTILE = [['北海道', 11, 0], ['青森', 11, 1], ['秋田', 10, 2], ['岩手', 11, 2], ['石川', 7, 3], ['富山', 8, 3], ['新潟', 9, 3], ['山形', 10, 3], ['宮城', 11, 3], ['福井', 7, 4], ['岐阜', 8, 4], ['長野', 9, 4], ['群馬', 10, 4], ['福島', 11, 4], ['島根', 2, 5], ['鳥取', 3, 5], ['兵庫', 4, 5], ['京都', 5, 5], ['滋賀', 6, 5], ['愛知', 7, 5], ['山梨', 8, 5], ['埼玉', 9, 5], ['栃木', 10, 5], ['茨城', 11, 5], ['山口', 1, 6], ['広島', 2, 6], ['岡山', 3, 6], ['大阪', 4, 6], ['奈良', 5, 6], ['三重', 6, 6], ['静岡', 7, 6], ['神奈川', 8, 6], ['東京', 9, 6], ['千葉', 10, 6], ['佐賀', 0, 7], ['福岡', 1, 7], ['愛媛', 3, 7], ['香川', 4, 7], ['和歌山', 5, 7], ['長崎', 0, 8], ['熊本', 1, 8], ['大分', 2, 8], ['高知', 3, 8], ['徳島', 4, 8], ['鹿児島', 1, 9], ['宮崎', 2, 9], ['沖縄', 0, 10]];
+function renderPref() {
+  const cnt = {}; (D ? D.visits : []).forEach(v => { const p = (shById(v.s) || {}).p; if (p) cnt[p] = (cnt[p] || 0) + 1; });
+  const wp = new Set(SH().filter(s => s.wish && s.p).map(s => s.p)), vp = Object.keys(cnt);
+  $('prefProg').innerHTML = `${vp.length} <span>/ 47 都道府県</span>`;
+  $('tiles').innerHTML = Array.from({ length: 132 }, (_, k) => { const c = k % 12, r = Math.floor(k / 12), p = PTILE.find(q => q[1] === c && q[2] === r); return p ? `<div class="tl${cnt[p[0]] ? ' v' : wp.has(p[0]) ? ' w' : ''}" title="${p[0]}${cnt[p[0]] ? '：参拝 ' + cnt[p[0]] + '回' : ''}">${p[0].slice(0, 2)}</div>` : '<div></div>'; }).join('');
+  $('prefList').innerHTML = vp.length ? `<h2>参拝した都道府県</h2>` + vp.sort((a, b) => cnt[b] - cnt[a] || PREFS.indexOf(a) - PREFS.indexOf(b)).map(p => `<div class="row"><div class="tx"><div class="t1">${esc(p)}</div></div><div class="nb">${cnt[p]}回</div></div>`).join('') : '<p class="note">参拝を記録すると、その都道府県が塗られます。</p>';
+}
+$('mvSeg').addEventListener('click', e => {
+  const b = e.target.closest('[data-mv]'); if (!b) return;
+  $('mvSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  $('mvPin').hidden = b.dataset.mv !== 'pin'; $('mvPref').hidden = b.dataset.mv !== 'pref';
+  if (b.dataset.mv === 'pin') initMap(); else renderPref();
+});
+// 寺社の位置を地図で決める（寺社のページから）
+let PM = null, pkId = null;
+async function openPick(id) {
+  const s = shById(id); if (!s) return;
+  pkId = id; $('pkErr').textContent = ''; $('pkHead').textContent = s.lat != null ? '地図の位置を直す' : '地図で位置を決める';
+  $('ovPick').classList.add('on'); $('ovPick').scrollTop = 0;
+  try { await leaflet(); } catch (e) { $('pkErr').textContent = e.message; return; }
+  if (!PM) { PM = L.map('pmap', { zoomSnap: 0.5 }).setView([36.4, 138.4], 5); osmTiles().addTo(PM); PM.attributionControl.setPrefix(false); }
+  PM.invalidateSize();
+  if (s.lat != null) { PM.setView([s.lat, s.lon], 17); return; }
+  PM.setView(LM ? LM.getCenter() : [36.4, 138.4], LM ? Math.max(LM.getZoom(), 5) : 5);
+  // 名前と住所で探して、近くから始める
+  try {
+    const j = await (await fetch('https://photon.komoot.io/api/?q=' + encodeURIComponent([s.n, s.a, s.p].filter(Boolean).join(' ')) + '&limit=1&bbox=122%2C24%2C154%2C46')).json();
+    const ft = (j.features || [])[0]; if (ft && pkId === id) PM.setView([ft.geometry.coordinates[1], ft.geometry.coordinates[0]], 16);
+  } catch (e) { }
+}
+$('pkBack').onclick = () => $('ovPick').classList.remove('on');
+$('pkHere').onclick = () => navigator.geolocation && navigator.geolocation.getCurrentPosition(p => PM && PM.setView([p.coords.latitude, p.coords.longitude], 17), () => toast('現在地がわかりませんでした'), { enableHighAccuracy: true, timeout: 12000 });
+$('pkSave').onclick = async () => {
+  const s = shById(pkId); if (!s || !PM) return;
+  if (PM.getZoom() < 13) { $('pkErr').textContent = 'もう少し拡大して、寺社の場所に合わせてください'; return; }
+  const c = PM.getCenter(), btn = $('pkSave'); btn.disabled = true;
+  try { const r = await call('saveShrine', Object.assign({}, s, { lat: c.lat, lon: c.lng })); D = r.data; cache(); $('ovPick').classList.remove('on'); renderAll(); toast('地図の位置を保存しました'); }
+  catch (e) { if (e.message !== 'AUTH') $('pkErr').textContent = msgOf(e); }
+  finally { btn.disabled = false; }
+};
 document.addEventListener('click', e => { const r = e.target.closest('[data-sh]'); if (r && shById(r.dataset.sh)) openShrine(r.dataset.sh); });
 
 // 検索
@@ -330,6 +475,7 @@ function openShrine(id, keep) {
   ${infoHtml(s)}${descHtml(s)}
   ${s.manual ? '<div class="src">手で入力した寺社</div>' : ''}
   <div class="kvs" style="margin:14px 0 10px"><a class="btn" href="${ru.g}" target="_blank" rel="noopener"><span class="ti ti-route"></span> Google マップで経路</a><a class="btn" href="${ru.a}" target="_blank" rel="noopener"><span class="ti ti-map-pin"></span> Apple マップで経路</a></div>
+  <button type="button" class="lnk" id="posT" style="margin:-6px 0 6px;padding-left:0"><span class="ti ti-map-pin-cog"></span> ${s.lat != null ? '地図の位置を直す' : '地図で位置を決める（今は位置がわかりません）'}</button>
   <div style="margin:0 0 14px">${s.hp ? `<a class="btn" href="${esc(s.hp)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:inherit"><span class="ti ti-world"></span> ホームページを開く <span class="ti ti-external-link"></span></a>` : ''}
   <button type="button" class="lnk" id="hpT" style="margin-left:${s.hp ? '8px' : '0'}">${s.hp ? 'URL を変える' : 'ホームページの URL を登録'}</button>
   <div id="hpBox" class="fm" hidden><div class="srch"><input id="hpIn" type="url" inputmode="url" value="${esc(s.hp || '')}" placeholder="https://（公式サイトの URL）" aria-label="ホームページの URL"><button type="button" class="btn pri" id="hpSave">保存</button></div>${s.hp ? '<button type="button" class="lnk" id="hpDel">URL を消す</button>' : ''}</div>
@@ -344,6 +490,7 @@ function openShrine(id, keep) {
   $('ovShrine').classList.add('on'); $('ovShrine').scrollTop = keep ? y : 0; fillPhotos($('shrineBody'));
   $('shBack').onclick = () => { $('ovShrine').classList.remove('on'); curSh = null; };
   $('shEdit').onclick = () => openForm('edit', s);
+  $('posT').onclick = () => openPick(id);
   $('wantT').onclick = () => openWish(id);
   $('hpT').onclick = () => { $('hpBox').hidden = !$('hpBox').hidden; if (!$('hpBox').hidden) $('hpIn').focus(); };
   const setHp = async (u, msg) => {
@@ -1309,7 +1456,7 @@ DRAFT.get().then(x => { if (x && Array.isArray(x.gs) && x.gs.length) { BK = { ph
 function showKey(msg) {
   $('keyErr').textContent = msg || '';
   $('keyIos').hidden = !isIOS || !!(matchMedia('(display-mode: standalone)').matches || navigator.standalone);
-  ['ovSet', 'ovBook', 'ovWel', 'ovShrine', 'ovWish', 'ovG', 'ovEdit', 'ovSort'].forEach(id => $(id).classList.remove('on'));
+  ['ovSet', 'ovBook', 'ovWel', 'ovShrine', 'ovWish', 'ovG', 'ovEdit', 'ovSort', 'ovPick', 'ovBulk'].forEach(id => $(id).classList.remove('on'));
   $('ovKey').classList.add('on'); window.scrollTo(0, 0);
   setTimeout(() => { try { $('keyIn').focus(); } catch (e) { } }, 60);
 }

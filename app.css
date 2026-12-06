@@ -318,3 +318,23 @@ html.iosf[data-skin^=d] .tabs{margin-bottom:calc(10px + max(env(safe-area-inset-
 .bcard .chips{margin-top:6px}
 .bcard .chip small{color:var(--mute);margin-left:4px;font-size:11px}
 .bcard .chip.on small{color:inherit}
+
+/* 地図 */
+.map{z-index:0}
+#lmap{height:min(58vh,420px);background:#e8e4da}
+#pmap{height:min(60vh,440px);background:#e8e4da}
+.map .mzoom{z-index:500;top:auto;bottom:24px}
+.map .cross{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;z-index:500;pointer-events:none}
+.map .cross::before,.map .cross::after{content:"";position:absolute;background:#C8402F;box-shadow:0 0 0 2px #fff;border-radius:2px}
+.map .cross::before{left:15.5px;top:0;width:3px;height:34px}
+.map .cross::after{top:15.5px;left:0;height:3px;width:34px}
+.pin{background:none;border:0}
+.pin svg{display:block;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.35))}
+.pin .pl{position:absolute;left:25px;top:4px;white-space:nowrap;font-size:11px;color:#1d1d1d;font-family:system-ui,sans-serif;text-shadow:0 0 2px #fff,0 0 3px #fff,0 0 4px #fff;pointer-events:none}
+.here{width:16px;height:16px;border-radius:50%;background:#3B82F6;border:2.5px solid #fff;box-shadow:0 0 0 7px rgba(59,130,246,.22)}
+.leaflet-container{font:inherit}
+.leaflet-control-attribution{font-size:10px}
+.tlg{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--surf);vertical-align:-1px;margin-right:4px}
+.tlg.v{background:var(--acc)}
+.tlg.w{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.tl{cursor:default}
