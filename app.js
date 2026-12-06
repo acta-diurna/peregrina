@@ -75,6 +75,8 @@ const scr = ['home', 'map', 'add', 'book', 'stat'];
 function go(n) {
   // 地図のタブから離れたら、寺社の検索を消す（寺社のページを開いて戻ったときは残す）
   if (n !== 'map' && $('s-map').classList.contains('on') && typeof clearSearch === 'function') clearSearch();
+  if (n !== 'add' && $('s-add').classList.contains('on') && AF) $('aRes').innerHTML = '';
+  if (n === 'add') renderAdd();
   scr.forEach(k => $('s-' + k).classList.toggle('on', k === n));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.go === n));
   window.scrollTo(0, 0);
@@ -83,7 +85,7 @@ document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.datas
 const cache = () => { if (D) LS.set('pg.data', JSON.stringify(D)); };
 
 function renderAll() {
-  renderHome(); renderShelf(); renderMap();
+  renderHome(); renderShelf(); renderMap(); if (AF && $('s-add').classList.contains('on')) renderAdd();
   if (curSh && $('ovShrine').classList.contains('on') && !shById(curSh)) $('ovShrine').classList.remove('on');
 }
 function renderHome() {
@@ -92,13 +94,17 @@ function renderHome() {
   const yg = vs.reduce((a, v) => a + (v.g || []).length, 0);
   $('hYearLb').textContent = Y + '年の参拝';
   $('hYear').textContent = vs.length;
-  $('hFigs').innerHTML = [[yg, '今年の御朱印'], [0, '今年の都道府県'], [gs, '御朱印 累計']].map(f => `<div class="fig3"><b>${f[0]}</b><span>${f[1]}</span></div>`).join('');
+  const yp = new Set(vs.map(v => (shById(v.s) || {}).p).filter(Boolean)).size;
+  $('hFigs').innerHTML = [[yg, '今年の御朱印'], [yp, '今年の都道府県'], [gs, '御朱印 累計']].map(f => `<div class="fig3"><b>${f[0]}</b><span>${f[1]}</span></div>`).join('');
   const books = D ? D.books.length : 0;
-  $('homeBody').innerHTML = `<div class="empty-home"><b>ようこそ、Peregrina へ</b>まだ御朱印の記録はありません。${books ? '御朱印帳は ' + books + ' 冊あります。' : '下の御朱印帳のタブから、御朱印帳を作れます。'}<br>御朱印の記録・地図・統計は、これから順に使えるようにします。</div>`
+  const recent = allG().slice(0, 8);
+  $('homeBody').innerHTML = (recent.length
+    ? `<h2>最近の御朱印 <small>${gs}体</small></h2><div class="strip">${recent.map(o => `<div>${paper(o.v, o.g)}<div class="cap">${esc((shById(o.v.s) || {}).n || '')}<br>${sdate(o.v.d)}</div></div>`).join('')}</div>`
+    : (D && D.visits.length ? '' : `<div class="empty-home"><b>ようこそ、Peregrina へ</b>まだ御朱印の記録はありません。下の ＋ から記録できます。${books ? '' : '先に御朱印帳のタブで御朱印帳を作っておくと便利です。'}</div>`))
     + wishHome();
+  fillPhotos($('homeBody'));
 }
 const later = (id, icon, title, text) => { $(id).innerHTML = `<span class="ti ti-${icon}"></span><b>${title}</b>${text}`; };
-later('laterAdd', 'plus', '記録する', '御朱印の記録（写真・寺社の検索・天気）は、次に作ります。');
 later('laterStat', 'chart-bar', '統計', '記録が入るようになってから作ります。');
 
 // ホームの「行きたい寺社」：時期が近いものを上に
@@ -115,7 +121,7 @@ const COLS = ['#28305A', '#7A2A2A', '#3E4A3A', '#1A1A1A', '#B08A3E', '#6B4E7A', 
 function renderShelf() {
   const B = D ? D.books : [];
   $('bkCount').textContent = B.length + '冊';
-  $('shelf').innerHTML = B.map(b => `<div><button class="cov" data-bk="${esc(b.id)}" style="background:${esc(b.col)}" aria-label="${esc(b.n)}を編集"><span class="ttl">${esc(b.n)}</span></button><div class="cap">${b.st === '満帳' ? '満帳・' : ''}0/${b.pages}</div></div>`).join('')
+  $('shelf').innerHTML = B.map(b => `<div><button class="cov" data-bk="${esc(b.id)}" style="background:${esc(b.col)}" aria-label="${esc(b.n)}を編集"><span class="ttl">${esc(b.n)}</span></button><div class="cap">${b.st === '満帳' ? '満帳・' : ''}${usedPages(b.id).size}/${b.pages}</div></div>`).join('')
     + `<div><button class="cov" id="bkAdd" style="background:transparent;border:1px dashed var(--line);color:var(--mute);font-size:13px;display:grid;place-items:center;align-content:center;gap:6px" aria-label="御朱印帳を追加"><span class="ti ti-plus" style="font-size:22px"></span>追加</button></div>`;
   $('bkAdd').onclick = () => openBookForm(null);
 }
@@ -136,7 +142,9 @@ const colChip = (c, on, attr) => `<button type="button" class="chip" ${attr}="${
 function renderCols() { $('bfCol').innerHTML = COLS.map(c => colChip(c, c === bf.col, 'data-col')).join(''); }
 $('bfSug').addEventListener('click', e => { const c = e.target.closest('[data-sug]'); if (c) { $('bfName').value = c.dataset.sug; $('bfErr').textContent = ''; } });
 $('bfCol').addEventListener('click', e => { const c = e.target.closest('[data-col]'); if (c) { bf.col = c.dataset.col; renderCols(); } });
-$('bfBack').onclick = () => $('ovBook').classList.remove('on');
+// 記録の画面から帳を作ったとき、できた帳（やめたら null）を知らせる
+let bookCb = null;
+$('bfBack').onclick = () => { $('ovBook').classList.remove('on'); if (bookCb) { const f = bookCb; bookCb = null; f(null); } };
 $('bookForm').addEventListener('submit', async e => {
   e.preventDefault();
   const n = $('bfName').value.trim(), pages = Math.round(+$('bfPages').value);
@@ -147,6 +155,7 @@ $('bookForm').addEventListener('submit', async e => {
     const r = await call('saveBook', { id: bf.id, n, from: $('bfFrom').value.trim(), d: $('bfDate').value, pages, col: bf.col, st: $('bfSt').value });
     D = r.data; cache(); renderAll();
     $('ovBook').classList.remove('on'); toast(bf.id ? '保存しました' : '御朱印帳を追加しました');
+    if (bookCb) { const f = bookCb; bookCb = null; f(r.book.id); }
   } catch (err) { if (err.message !== 'AUTH') $('bfErr').textContent = msgOf(err); }
   finally { btn.disabled = false; btn.textContent = '保存する'; }
 });
@@ -320,9 +329,9 @@ function openShrine(id) {
     : `<button type="button" class="btn" id="wantT" style="margin-top:${vs.length ? '8px' : '0'}"><span class="ti ti-star"></span> ${vs.length ? 'また行きたいに入れる' : '行きたいに入れる'}</button>`}
   ${s.before ? `<div class="src" style="margin-top:10px">行く前のメモ：${esc(s.before)}</div>` : ''}
   <h2>この寺社での記録</h2>
-  <p style="color:var(--mute);font-size:14px">${vs.length ? '参拝 ' + vs.length + '回（記録の画面は次の段階で作ります）' : 'まだ参拝の記録はありません。'}</p>
+  ${visitsHtml(id)}
   ${vs.length ? '<p class="note">参拝の記録がある寺社は消せません。</p>' : '<button type="button" class="btn dng" id="shDel" style="width:100%;margin-top:18px"><span class="ti ti-trash"></span> この寺社を消す</button>'}`;
-  $('ovShrine').classList.add('on'); $('ovShrine').scrollTop = 0;
+  $('ovShrine').classList.add('on'); $('ovShrine').scrollTop = 0; fillPhotos($('shrineBody'));
   $('shBack').onclick = () => { $('ovShrine').classList.remove('on'); curSh = null; };
   $('shEdit').onclick = () => openForm('edit', s);
   $('wantT').onclick = () => openWish(id);
@@ -338,6 +347,261 @@ function openShrine(id) {
     catch (err) { if (err.message !== 'AUTH') toast(msgOf(err)); }
   });
 }
+
+/* ---- 写真（ドライブから読み、端末に取っておく） ---- */
+const PC = (() => {
+  let dbp = null;
+  const db = () => dbp || (dbp = new Promise((ok, ng) => { const r = indexedDB.open('pg-photos', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); }));
+  const tx = (mode, fn) => db().then(d => new Promise((ok, ng) => { const t = d.transaction('p', mode), r = fn(t.objectStore('p')); t.oncomplete = () => ok(r && r.result); t.onerror = () => ng(t.error); }));
+  return { get: id => tx('readonly', s => s.get(id)).catch(() => null), put: (id, v) => tx('readwrite', s => s.put(v, id)).catch(() => { }) };
+})();
+const MEM = {}, PEND = {};
+// root の中の <img data-pid="…"> に写真を入れる（端末にあればそこから、なければまとめてドライブから）
+async function fillPhotos(root) {
+  const els = [...(root || document).querySelectorAll('img[data-pid]')].filter(e => !e.getAttribute('src'));
+  if (!els.length) return;
+  const ids = [...new Set(els.map(e => e.dataset.pid))];
+  const need = [];
+  await Promise.all(ids.map(async id => { if (MEM[id] || PEND[id]) return; const v = await PC.get(id); if (v) MEM[id] = v; else need.push(id); }));
+  for (let i = 0; i < need.length; i += 30) {
+    const part = need.slice(i, i + 30);
+    part.forEach(id => PEND[id] = 1);
+    try { const r = await call('photos', part); Object.keys(r).forEach(id => { MEM[id] = r[id]; PC.put(id, r[id]); }); }
+    catch (e) { } finally { part.forEach(id => delete PEND[id]); }
+  }
+  document.querySelectorAll('img[data-pid]').forEach(e => { if (!e.getAttribute('src') && MEM[e.dataset.pid]) e.src = MEM[e.dataset.pid]; });
+}
+// 写真を読み込み、回転して、長い辺 max px の JPEG に
+async function loadImg(file) {
+  try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (e) { return await new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ng(new Error('この写真は読み込めませんでした')); i.src = URL.createObjectURL(file); }); }
+}
+function toJpeg(img, rot, max, q) {
+  const s = Math.min(1, max / Math.max(img.width, img.height)), w = Math.round(img.width * s), h = Math.round(img.height * s);
+  const r = ((rot % 360) + 360) % 360, c = document.createElement('canvas');
+  c.width = r % 180 ? h : w; c.height = r % 180 ? w : h;
+  const x = c.getContext('2d'); x.translate(c.width / 2, c.height / 2); x.rotate(r * Math.PI / 180); x.drawImage(img, -w / 2, -h / 2, w, h);
+  return c.toDataURL('image/jpeg', q);
+}
+// 送る形に：標準の画質（長い辺 2000px・0.5MB ほど）と一覧用の小さい写真
+function makePhoto(it) {
+  let q = 0.82, full = toJpeg(it.img, it.rot, 2000, q);
+  while (full.length > 0.75e6 && q > 0.5) { q -= 0.1; full = toJpeg(it.img, it.rot, 2000, q); }
+  return { full, thumb: toJpeg(it.img, it.rot, 480, 0.72) };
+}
+async function fileItems(files) {
+  const out = [];
+  for (const f of files) { try { out.push({ img: await loadImg(f), url: URL.createObjectURL(f), rot: 0 }); } catch (e) { toast(e.message); } }
+  return out;
+}
+// 写真1枚を送る（送り終えた写真は it.up に覚えておき、やり直しのときに二重に送らない）
+async function upload(it) {
+  if (it.up) return it.up;
+  const p = makePhoto(it);
+  const r = await call('putPhoto', p.full, p.thumb);
+  MEM[r.t] = p.thumb; PC.put(r.t, p.thumb);
+  return (it.up = r);
+}
+const rotStyle = r => r ? ` style="transform:rotate(${r}deg) scale(${r % 180 ? 0.69 : 1})"` : '';
+
+/* ---- 御朱印の紙・記録の一覧 ---- */
+const allG = () => (D ? D.visits : []).slice().sort((a, b) => (b.d > a.d ? 1 : b.d < a.d ? -1 : (b.created || 0) - (a.created || 0))).flatMap(v => (v.g || []).map(g => ({ v, g })));
+const usedPages = bid => { const s = new Set(); (D ? D.visits : []).forEach(v => (v.g || []).forEach(g => { if (g.b === bid) s.add(g.p); })); return s; };
+const bookById = id => (D ? D.books : []).find(b => b.id === id);
+const dmain = d => D && D.prefs && D.prefs.df === 's' ? sdate(d) : wdate(d);
+const kdate = s => { const [y, m, d] = s.split('-').map(Number), r = rw(y); return '令和' + (r === 1 ? '元' : kn(r)) + '年' + kn(m) + '月' + kn(d) + '日'; };
+const shortName = n => { const s = String(n || '').replace(/^.*\s/, '').replace(/（.*）/, ''); return s.length > 5 ? s.slice(-4) : s; };
+function paper(v, g) {
+  const s = shById(v.s) || { n: '', k: '' }, lb = esc(s.n) + 'の御朱印 ' + sdate(v.d);
+  if (g && g.img) return `<div class="paper" style="cursor:default" aria-label="${lb}"><img data-pid="${esc(g.img.t)}" alt="${lb}"></div>`;
+  const c = shortName(s.n) || '御朱印';
+  return `<div class="paper" style="cursor:default" aria-label="${lb}"><span class="v hb">奉拝</span><span class="sl${s.k === '寺' ? ' sq' : ''}">${esc(c[0])}</span><span class="v nm">${esc(c)}</span><span class="v dt">${kdate(v.d)}</span></div>`;
+}
+// 寺社のページの「この寺社での記録」
+function visitsHtml(id) {
+  const vs = visitsOf(id).slice().sort((a, b) => (b.d > a.d ? 1 : b.d < a.d ? -1 : 0));
+  if (!vs.length) return '<p style="color:var(--mute);font-size:14px">まだ参拝の記録はありません。</p>';
+  return vs.map(v => `<div style="border-bottom:.5px solid var(--line);padding:10px 0"><div class="t1" style="font-family:var(--tf)">${dmain(v.d)}${v.t ? ' ' + esc(v.t) : ''}</div>
+    <div style="font-size:12px;color:var(--mute)">${esc(v.w || '天気なし')}${v.m ? '・' + esc(v.m) : ''}</div>
+    ${(v.ph || []).length ? `<div class="exs" style="margin-top:6px">${v.ph.map(x => `<div><img data-pid="${esc(x.t)}" alt="境内の写真"></div>`).join('')}</div>` : ''}
+    ${(v.g || []).length ? `<div class="strip" style="margin-top:8px">${v.g.map(g => `<div>${paper(v, g)}<div class="cap">${esc((bookById(g.b) || {}).n || '')} ${g.p}p・¥${g.fee}</div></div>`).join('')}</div>` : '<div style="font-size:13px;color:var(--mute);margin-top:4px">御朱印なし（参拝のみ）</div>'}</div>`).join('');
+}
+const isMile = n => n > 0 && (n < 50 ? n % 10 === 0 : n % 50 === 0);
+
+/* ---- 記録する ---- */
+let AF = null;
+function defBook() {
+  const B = D ? D.books : [], pb = D && D.prefs && D.prefs.book;
+  const b = B.find(x => x.id === pb && x.st !== '満帳') || B.find(x => x.st !== '満帳') || B[0];
+  return b ? b.id : '';
+}
+// この帳の次の空きページ（記録と、入力中のほかの御朱印を除く）
+function nextPage(bid, skip) {
+  const b = bookById(bid); if (!b) return 1;
+  const used = usedPages(bid); AF.rows.forEach(r => { if (r !== skip && r.b === bid && r.p) used.add(+r.p); });
+  const mx = used.size ? Math.max(...used) : 0;
+  if (mx < b.pages) return mx + 1;
+  for (let p = 1; p <= b.pages; p++) if (!used.has(p)) return p;
+  return '';
+}
+function newRow() { const r = { b: defBook(), p: '', fee: D && D.prefs && D.prefs.fee ? +D.prefs.fee : 500, img: null, ex: [] }; r.p = nextPage(r.b, r); return r; }
+function resetAdd() {
+  AF = { pick: null, rows: [], ph: [] };
+  AF.rows.push(newRow());
+  $('aQ').value = ''; $('aRes').innerHTML = ''; $('aPick').hidden = true; $('aFind').hidden = false;
+  $('aDate').value = today(); $('aTime').value = ''; $('aMemo').value = ''; $('aErr').textContent = '';
+  renderAdd();
+}
+function renderAdd() {
+  if (!AF) { resetAdd(); return; }
+  // 最近の寺社（参拝した順）と行きたい寺社
+  const rec = [...new Set((D ? D.visits : []).slice().sort((a, b) => (b.d > a.d ? 1 : -1)).map(v => v.s))].slice(0, 4);
+  SH().filter(s => s.wish && !rec.includes(s.id)).slice(0, 6 - rec.length).forEach(s => rec.push(s.id));
+  $('aRecent').innerHTML = rec.map(id => shById(id)).filter(Boolean).map(s => `<button type="button" class="chip" data-rs="${esc(s.id)}">${s.wish ? '<span class="ti ti-star"></span> ' : ''}${esc(shortName(s.n))}</button>`).join('');
+  $('aWa').textContent = $('aDate').value ? wdate($('aDate').value) : '';
+  renderRows(); renderAPh();
+}
+function bookOpts(sel) {
+  const B = D ? D.books : [];
+  return B.map(b => `<option value="${esc(b.id)}"${b.id === sel ? ' selected' : ''}>${esc(b.n)}${b.st === '満帳' ? '（満帳）' : ''}</option>`).join('') + '<option value="__new">＋ 新しい御朱印帳を作る</option>';
+}
+function renderRows() {
+  $('noG').hidden = !AF.rows.length;
+  $('gList').innerHTML = AF.rows.length ? AF.rows.map((r, k) => `<div class="gcard"><div><div class="ph">${r.img ? `<img src="${r.img.url}" alt="選んだ御朱印の写真"${rotStyle(r.img.rot)}>` : '<span class="ti ti-camera"></span>'}<input type="file" accept="image/*" data-gi="${k}" aria-label="御朱印の写真を選ぶ"></div>${r.img ? `<button type="button" class="dirb" data-rot="${k}" style="width:100%;margin-top:6px"><span class="ti ti-rotate-clockwise"></span> 回転</button>` : ''}</div>
+    <div><div class="g2"><div><label for="gb${k}" style="margin-top:0">御朱印帳</label><select id="gb${k}" data-gb="${k}">${D && D.books.length ? '' : '<option value="">（まだありません）</option>'}${bookOpts(r.b)}</select></div><div><label for="gp${k}" style="margin-top:0">ページ</label><input id="gp${k}" type="number" min="1" inputmode="numeric" value="${r.p}" data-gp="${k}"></div></div>
+    <label for="gf${k}">初穂料（円）</label><input id="gf${k}" type="number" min="0" step="100" inputmode="numeric" value="${r.fee}" data-gf="${k}">
+    <label>追加の写真（なくても可）</label><div class="exs">${r.ex.map((x, j) => `<div><img src="${x.url}" alt="追加の写真"${rotStyle(x.rot)}><button type="button" class="exx" data-exx="${k}.${j}" aria-label="この写真を外す">×</button></div>`).join('')}<label>＋ 案内の紙・封筒など<input type="file" accept="image/*" multiple data-gex="${k}"></label></div>
+    <button type="button" class="btn" data-gx="${k}" style="margin-top:8px;width:100%">この御朱印を外す</button></div></div>`).join('')
+    : '<p class="note" style="margin:6px 0 0">御朱印なし（参拝だけ）の記録になります。</p>';
+}
+function renderAPh() {
+  $('aPh').innerHTML = AF.ph.map((x, j) => `<div><img src="${x.url}" alt="境内の写真"${rotStyle(x.rot)}><button type="button" class="exx" data-phx="${j}" aria-label="この写真を外す">×</button></div>`).join('') + '<label>＋ 写真を追加<input type="file" accept="image/*" multiple id="aPhIn"></label>';
+}
+$('aDate').addEventListener('input', () => renderAdd());
+$('addG').onclick = () => { AF.rows.push(newRow()); renderRows(); };
+$('noG').onclick = () => { AF.rows = []; renderRows(); };
+$('gList').addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.gi != null) { const r = AF.rows[+t.dataset.gi], it = (await fileItems([...t.files]))[0]; if (it) { r.img = it; renderRows(); } return; }
+  if (t.dataset.gex != null) { const r = AF.rows[+t.dataset.gex]; r.ex.push(...await fileItems([...t.files])); renderRows(); return; }
+  if (t.dataset.gb != null) {
+    const r = AF.rows[+t.dataset.gb];
+    if (t.value === '__new') {
+      bookCb = id => { if (id) { r.b = id; r.p = nextPage(id, r); } renderRows(); };
+      openBookForm(null); return;
+    }
+    r.b = t.value; r.p = nextPage(r.b, r); renderRows();
+  }
+});
+$('gList').addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.gp != null) AF.rows[+t.dataset.gp].p = t.value;
+  if (t.dataset.gf != null) AF.rows[+t.dataset.gf].fee = t.value;
+});
+$('gList').addEventListener('click', e => {
+  const rot = e.target.closest('[data-rot]'); if (rot) { const it = AF.rows[+rot.dataset.rot].img; it.rot = (it.rot + 90) % 360; it.up = null; renderRows(); return; }
+  const x = e.target.closest('[data-exx]'); if (x) { const [k, j] = x.dataset.exx.split('.').map(Number); AF.rows[k].ex.splice(j, 1); renderRows(); return; }
+  const gx = e.target.closest('[data-gx]'); if (gx) { AF.rows.splice(+gx.dataset.gx, 1); renderRows(); }
+});
+$('aPh').addEventListener('change', async e => { if (e.target.id === 'aPhIn') { AF.ph.push(...await fileItems([...e.target.files])); renderAPh(); } });
+$('aPh').addEventListener('click', e => { const x = e.target.closest('[data-phx]'); if (x) { AF.ph.splice(+x.dataset.phx, 1); renderAPh(); } });
+
+// 寺社を選ぶ
+let ASR = [], aSeq = 0;
+$('aGo').onclick = () => aSearch();
+$('aQ').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); aSearch(); } });
+async function aSearch() {
+  const q = $('aQ').value.trim(), box = $('aRes');
+  if (!q) { box.innerHTML = ''; $('aQ').focus(); return; }
+  const seq = ++aSeq; box.innerHTML = '<div class="miss" style="border-style:solid">探しています…</div>'; $('aQ').blur();
+  // 保存した寺社からも探す
+  const own = SH().filter(s => (s.n + (s.yo || '') + (s.on || '')).includes(q)).slice(0, 5);
+  try {
+    const r = /^https?:/i.test(q) || own.length < 5 ? await call('searchShrines', q) : { items: [] };
+    if (seq !== aSeq) return;
+    ASR = (r.items || []).filter(c => !own.includes(savedOf(c)));
+    const via = r.via ? `<div class="src" style="margin-top:8px">${esc(r.via)}</div>` : '';
+    if (!own.length && !ASR.length) {
+      const man = /^https?:/i.test(q) ? '' : q;
+      box.innerHTML = via + `<div class="miss">${esc(r.msg || '「' + q + '」は見つかりませんでした。')}<br><button type="button" class="lnk" data-amanual="${esc(man)}">${man ? '「' + esc(man) + '」を手で入力する' : '手で入力する'}</button></div>`;
+      return;
+    }
+    box.innerHTML = via + `<div class="res">${own.map(s => `<div class="row" data-rs="${esc(s.id)}"><div class="tx"><div class="t1">${esc(s.n)}</div><div class="t2">${esc(kindLb(s.k))}${placeLb(s) ? '・' + esc(placeLb(s)) : ''}</div></div><span class="tag" style="background:var(--surf);color:var(--mute)">保存済み</span></div>`).join('')}${ASR.map((c, i) => { const sv = savedOf(c); return sv ? `<div class="row" data-rs="${esc(sv.id)}"><div class="tx"><div class="t1">${esc(sv.n)}</div><div class="t2">${esc(kindLb(sv.k))}${placeLb(sv) ? '・' + esc(placeLb(sv)) : ''}</div></div><span class="tag" style="background:var(--surf);color:var(--mute)">保存済み</span></div>` : `<div class="row" data-aci="${i}"><div class="tx"><div class="t1">${esc(c.n)}</div><div class="t2">${esc(kindLb(c.k))}・${esc(placeLb(c) || c.desc || '場所不明')}</div></div></div>`; }).join('')}</div>`;
+  } catch (err) { if (err.message !== 'AUTH' && seq === aSeq) box.innerHTML = `<div class="miss">${esc(msgOf(err))}</div>`; }
+}
+document.addEventListener('click', e => { const c = e.target.closest('#s-add [data-rs]'); if (c) { e.stopPropagation(); pickSaved(c.dataset.rs); } }, true);
+$('aRes').addEventListener('click', async e => {
+  const m = e.target.closest('[data-amanual]'); if (m) { pickCand({ n: m.dataset.amanual }, 'manual'); return; }
+  const row = e.target.closest('[data-aci]'); if (!row || row.classList.contains('busy')) return;
+  const it = ASR[+row.dataset.aci]; if (!it) return;
+  row.classList.add('busy'); const t2 = row.querySelector('.t2'), old = t2.textContent; t2.textContent = 'くわしい情報を調べています…';
+  try { pickCand(await call('shrineDetail', it), 'search'); }
+  catch (err) { if (err.message !== 'AUTH') toast(msgOf(err)); }
+  finally { row.classList.remove('busy'); t2.textContent = old; }
+});
+$('aManual').onclick = () => pickCand({ n: $('aQ').value.trim() && !/^https?:/i.test($('aQ').value.trim()) ? $('aQ').value.trim() : '' }, 'manual');
+function pickSaved(id) {
+  const s = shById(id); if (!s) return;
+  AF.pick = { id };
+  $('aPick').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><div class="t1" style="font-family:var(--tf);font-size:18px">${esc(s.n)}</div><div style="font-size:12px;color:var(--mute)">${esc(kindLb(s.k))}${placeLb(s) ? '・' + esc(placeLb(s)) : ''}${s.wish ? '・行きたい（記録すると外れます）' : ''}</div></div><button type="button" class="lnk" id="aRe" style="padding:0;min-height:32px;flex:none">選び直す</button></div>`;
+  showPick();
+}
+function pickCand(o, src) {
+  AF.pick = { cand: o, src };
+  $('aPick').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="src" style="margin:0">${src === 'manual' ? '手で入力（寺社も保存されます）' : '検索結果から自動で入れました（直せます）'}</span><button type="button" class="lnk" id="aRe" style="padding:0;min-height:32px;flex:none">選び直す</button></div>
+  <label for="pN" style="margin-top:6px">名前</label><input id="pN" value="${esc(o.n || '')}" maxlength="60" placeholder="寺社の名前">
+  <div class="g2" style="margin-top:10px"><div><label for="pK" style="margin-top:0">種類</label><select id="pK">${['神社', '寺', 'その他'].map(k => `<option value="${k}"${k === (o.k || '神社') ? ' selected' : ''}>${kindLb(k)}</option>`).join('')}</select></div><div><label for="pP" style="margin-top:0">都道府県</label><select id="pP">${prefOpts(o.p)}</select></div></div>
+  <label for="pA">住所（なくても可）</label><input id="pA" value="${esc(o.a || '')}" maxlength="120" placeholder="市区町村から">
+  ${infoHtml(o)}${descHtml(o)}
+  <label for="pU">ホームページ（なくても可）</label><input id="pU" type="url" inputmode="url" value="${esc(o.hp || '')}" placeholder="https://（公式サイトの URL）">`;
+  showPick();
+  if (src === 'manual') setTimeout(() => $('pN').focus(), 60);
+}
+function showPick() {
+  $('aFind').hidden = true; $('aPick').hidden = false; $('aRes').innerHTML = '';
+  $('aRe').onclick = () => { AF.pick = null; $('aPick').hidden = true; $('aFind').hidden = false; $('aQ').focus(); };
+}
+
+// 保存する
+$('addForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = m => { $('aErr').textContent = m; };
+  err('');
+  if (!AF.pick) { err('寺社を選んでください'); $('aQ').focus(); return; }
+  let shrine = null;
+  if (AF.pick.cand) {
+    const n = $('pN').value.trim(), hp = okUrl($('pU').value);
+    if (!n) { err('寺社の名前を入れてください'); $('pN').focus(); return; }
+    if (hp === null) { err('ホームページの URL を確かめてください（https:// から）'); $('pU').focus(); return; }
+    shrine = Object.assign({}, AF.pick.cand, { n, k: $('pK').value, p: $('pP').value, a: $('pA').value.trim(), hp, manual: AF.pick.src === 'manual' });
+  }
+  const d = $('aDate').value; if (!d) { err('参拝日を入れてください'); $('aDate').focus(); return; }
+  if (d > today()) { err('参拝日が未来の日付になっています'); $('aDate').focus(); return; }
+  for (const [k, r] of AF.rows.entries()) {
+    const b = bookById(r.b);
+    if (!b) { err('御朱印帳を選んでください（' + (k + 1) + '体目）'); return; }
+    const p = Math.round(+r.p);
+    if (!r.p && usedPages(b.id).size >= b.pages) { err('「' + b.n + '」は満帳です。御朱印帳の欄で「＋ 新しい御朱印帳を作る」を選んでください（' + (k + 1) + '体目）'); return; }
+    if (!(p >= 1 && p <= b.pages)) { err('「' + b.n + '」は 1〜' + b.pages + ' ページです（' + (k + 1) + '体目）'); $('gp' + k).focus(); return; }
+  }
+  const btn = $('aSave'), items = AF.ph.concat(...AF.rows.map(r => (r.img ? [r.img] : []).concat(r.ex)));
+  btn.disabled = true;
+  try {
+    if (shrine) { btn.textContent = '寺社を保存しています…'; const r = await call('saveShrine', shrine); D = r.data; AF.pick = { id: r.shrine.id }; }
+    let n = 0;
+    for (const it of items) { btn.textContent = '写真を送っています ' + (++n) + '/' + items.length + '…'; await upload(it); }
+    btn.textContent = '記録を保存しています…';
+    const before = allG().length;
+    const r = await call('saveVisit', { s: AF.pick.id, d, t: $('aTime').value, m: $('aMemo').value.trim(), ph: AF.ph.map(x => x.up), g: AF.rows.map(x => ({ b: x.b, p: Math.round(+x.p), fee: Math.round(+x.fee) || 0, img: x.img ? x.img.up : null, ex: x.ex.map(y => y.up) })) });
+    D = r.data; cache();
+    const after = allG().length, ms = [];
+    for (let k = after; k > before; k--) if (isMile(k)) { ms.push(k + '体目の御朱印'); break; }
+    (r.full || []).forEach(nm => ms.push(nm + ' 満帳'));
+    resetAdd(); renderAll(); go('home');
+    toast('記録しました' + (r.visit.w ? '（' + r.visit.w + '）' : '') + (ms.length ? '。' + ms.join('・') + '、おめでとうございます' : ''));
+  } catch (x) { if (x.message !== 'AUTH') err(msgOf(x) + '（入れた内容はそのまま残っています。もう一度「保存する」を押せます）'); }
+  finally { btn.disabled = false; btn.textContent = '保存する'; }
+});
 
 /* ---- 合言葉の画面 ---- */
 function showKey(msg) {

@@ -15,8 +15,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Bodoni+Moda:ital,wght@1,500&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-<link rel="stylesheet" href="app.css?v=20261206-1649">
-<script>window.PG_API="https://script.google.com/macros/s/AKfycbyGkLvSxnbKtbPn5tLGc91GGkeHA7J9jmO8tARI9xXAlO6z2j_XJ67kn9pCjvv8NM9WeQ/exec";window.PG_BUILD="20261206-1649"</script>
+<link rel="stylesheet" href="app.css?v=20261206-1718">
+<script>window.PG_API="https://script.google.com/macros/s/AKfycbyGkLvSxnbKtbPn5tLGc91GGkeHA7J9jmO8tARI9xXAlO6z2j_XJ67kn9pCjvv8NM9WeQ/exec";window.PG_BUILD="20261206-1718"</script>
 </head>
 <body>
 <div class="app" id="app">
@@ -41,7 +41,32 @@
       <div id="mapList"></div>
       <p class="note">地図は、記録の画面のあとに作ります（行った寺社・行きたい寺社に印が付きます）。</p>
     </section>
-    <section class="scr" id="s-add"><div class="later" id="laterAdd"></div></section>
+    <section class="scr" id="s-add">
+      <form class="fm" id="addForm" autocomplete="off" novalidate>
+        <h2 style="margin-top:6px">参拝を記録する</h2>
+        <label for="aQ">寺社</label>
+        <div id="aFind">
+          <div class="srch"><input id="aQ" type="search" placeholder="名前・読み、または Google マップの URL" enterkeyhint="search" aria-label="寺社を検索"><button type="button" class="btn" id="aGo"><span class="ti ti-search"></span> 検索</button></div>
+          <div class="chips" id="aRecent" style="margin-top:8px"></div>
+          <div id="aRes" aria-live="polite"></div>
+          <button type="button" class="lnk" id="aManual">見つからないときは手で入力する</button>
+        </div>
+        <div id="aPick" class="pick" hidden></div>
+        <div class="g2" style="margin-top:14px"><div><label for="aDate" style="margin-top:0">参拝日</label><input type="date" id="aDate"></div><div><label for="aTime" style="margin-top:0">時刻（なくても可）</label><input type="time" id="aTime"></div></div>
+        <div class="wa" id="aWa"></div>
+        <label>御朱印</label>
+        <div id="gList"></div>
+        <button type="button" class="btn" id="addG" style="width:100%;margin-top:10px"><span class="ti ti-plus"></span> 御朱印を追加（この参拝で何体でも）</button>
+        <button type="button" class="lnk" id="noG" style="width:100%">御朱印なし（参拝だけ）にする</button>
+        <label>境内などの写真（なくても可）</label>
+        <div class="exs" id="aPh"></div>
+        <label for="aMemo">メモ</label>
+        <textarea id="aMemo" maxlength="1000" placeholder="紅葉が見頃。限定の御朱印をいただいた"></textarea>
+        <p class="note">その日の天気は、保存すると自動で添えます。写真は縮めてから送ります（1枚 0.5MB ほど）。</p>
+        <div class="err" id="aErr" role="alert"></div>
+        <button class="btn pri" id="aSave" style="width:100%;margin-top:6px">保存する</button>
+      </form>
+    </section>
     <section class="scr" id="s-book">
       <h2 style="margin-top:6px">御朱印帳 <small id="bkCount"></small></h2>
       <div class="shelf" id="shelf"></div>
@@ -112,6 +137,6 @@
 </div>
 <div class="toast" id="toast" role="status"></div>
 <div class="askbg" id="askBg"><div class="asksh" role="alertdialog" aria-modal="true" aria-labelledby="askMsg"><p id="askMsg"></p><button type="button" class="btn pri" id="askOk" style="background:#C8402F;border-color:#C8402F;color:#fff"></button><button type="button" class="btn" id="askNo">やめる</button></div></div>
-<script src="app.js?v=20261206-1649"></script>
+<script src="app.js?v=20261206-1718"></script>
 </body>
 </html>
