@@ -226,7 +226,7 @@ function renderFindRes() {
   $('fdView').innerHTML = FD.view === 'grid' ? '<span class="ti ti-list"></span> 1行ずつ' : '<span class="ti ti-layout-grid"></span> 写真で並べる';
   if (!h.length) { $('fdRes').innerHTML = `<p class="note">${D && D.visits.length ? '見つかりませんでした。言葉や絞り込みを変えてみてください。' : 'まだ記録がありません。'}</p>`; return; }
   if (FD.mode === 'g' && FD.view === 'grid') $('fdRes').innerHTML = `<div class="fgrid">${h.map(x => `<div>${paper(x.v, x.g)}<div class="cap">${sn(x.v)}</div><div class="cap" style="margin-top:0">${sdate(x.v.d)}</div></div>`).join('')}</div>`;
-  else if (FD.mode === 'g') $('fdRes').innerHTML = h.map(x => `<div class="row" data-g="${esc(x.g.id)}" role="button" tabindex="0"><div class="fth">${paper(x.v, x.g, 'plain')}</div><div class="tx"><div class="t1">${sn(x.v)}${x.g.fav ? ' <span class="ti ti-heart-filled" style="color:var(--acc);font-size:13px" aria-label="お気に入り"></span>' : ''}</div><div class="t2">${dmain(x.v.d)}・${esc((bookById(x.g.b) || {}).n || '')} ${x.g.p}ページ</div></div></div>`).join('');
+  else if (FD.mode === 'g') $('fdRes').innerHTML = h.map(x => `<div class="row" data-g="${esc(x.g.id)}" role="button" tabindex="0"><div class="fth">${paper(x.v, x.g, 'plain')}</div><div class="tx"><div class="t1">${sn(x.v)}${x.g.fav ? ' <span class="ti ti-heart-filled" style="color:var(--acc);font-size:13px" aria-label="お気に入り"></span>' : ''}</div><div class="t2">${dmain(x.v.d)}・${esc((bookById(x.g.b) || {}).n || '')} ${pLb(x.g)}ページ</div></div></div>`).join('');
   else $('fdRes').innerHTML = h.map(x => { const v = x.v, g = (v.g || [])[0]; return `<div class="row" data-sh="${esc(v.s)}" role="button" tabindex="0"><div class="fth">${g ? paper(v, g, 'plain') : '<div class="paper nog"><span class="ti ti-building-community"></span></div>'}</div><div class="tx"><div class="t1">${sn(v)}</div><div class="t2">${dmain(v.d)}${v.w ? '・' + esc(v.w) : ''}${v.m ? '・' + esc(v.m) : ''}</div></div><div class="nb">${(v.g || []).length ? '御朱印 ' + v.g.length : '参拝のみ'}</div></div>`; }).join('');
   fillPhotos($('fdRes'));
 }
@@ -246,16 +246,17 @@ const COLS = ['#28305A', '#7A2A2A', '#3E4A3A', '#1A1A1A', '#B08A3E', '#6B4E7A', 
 function renderShelf() {
   const B = D ? D.books : [];
   $('bkCount').textContent = B.length + '冊';
-  $('shelf').innerHTML = B.map(b => `<div><button class="cov" data-bk="${esc(b.id)}" style="background:${esc(b.col)}" aria-label="${esc(b.n)}を開く"><span class="ttl">${esc(b.n)}</span></button><div class="cap">${b.st === '満帳' ? '満帳・' : ''}${usedPages(b.id).size}/${b.pages}</div></div>`).join('')
+  $('shelf').innerHTML = B.map(b => `<div><button class="cov" data-bk="${esc(b.id)}" style="background:${esc(b.col)}" aria-label="${esc(b.n)}を開く">${b.cov ? `<img data-pid="${esc(b.cov.t)}" alt="">` : ''}<span class="ttl">${esc(b.n)}</span></button><div class="cap">${b.st === '満帳' ? '満帳・' : ''}${usedPages(b.id).size}/${b.pages}</div></div>`).join('')
     + `<div><button class="cov" id="bkAdd" style="background:transparent;border:1px dashed var(--line);color:var(--mute);font-size:13px;display:grid;place-items:center;align-content:center;gap:6px" aria-label="御朱印帳を追加"><span class="ti ti-plus" style="font-size:22px"></span>追加</button></div>`;
   $('bkAdd').onclick = () => openBookForm(null);
+  fillPhotos($('shelf'));
 }
 $('shelf').addEventListener('click', e => { const b = e.target.closest('[data-bk]'); if (b) openBook(b.dataset.bk, 0); });
 let bf = { id: null, col: COLS[0] };
 function bookSug() { const y = new Date().getFullYear(), k = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'], n = D ? D.books.length : 0; return [y + '年度', y + '年', '令和' + kn(rw(y)) + '年', (k[n] || n + 1) + '冊目']; }
 function openBookForm(id) {
   const b = id && D ? D.books.find(x => x.id === id) : null;
-  bf = { id: b ? b.id : null, col: b ? b.col : COLS[(D ? D.books.length : 0) % COLS.length] };
+  bf = { id: b ? b.id : null, col: b ? b.col : COLS[(D ? D.books.length : 0) % COLS.length], cov: b && b.cov ? oldItem(b.cov) : null };
   $('bfHead').textContent = b ? '御朱印帳を編集' : '御朱印帳を追加';
   $('bfName').value = b ? b.n : ''; $('bfFrom').value = b ? b.from : ''; $('bfDate').value = b ? b.d : today();
   $('bfPages').value = b ? b.pages : 24; $('bfSt').value = b ? b.st : '使用中'; $('bfErr').textContent = ''; $('bfDel').hidden = !b;
@@ -264,7 +265,18 @@ function openBookForm(id) {
   $('ovBook').classList.add('on'); $('ovBook').scrollTop = 0;
 }
 const colChip = (c, on, attr) => `<button type="button" class="chip" ${attr}="${c}" aria-label="表紙の色 ${c}" aria-pressed="${on}" style="width:40px;height:40px;padding:0;background:${c};border:${on ? '2px solid var(--acc)' : '.5px solid var(--line)'};outline:${on ? '2px solid var(--bg)' : 'none'};outline-offset:-4px"></button>`;
-function renderCols() { $('bfCol').innerHTML = COLS.map(c => colChip(c, c === bf.col, 'data-col')).join(''); }
+function renderCols() { $('bfCol').innerHTML = COLS.map(c => colChip(c, c === bf.col, 'data-col')).join(''); renderCov(); }
+function renderCov() {
+  $('bfCov').innerHTML = `<div class="cov" style="background:${esc(bf.col)}">${bf.cov ? phImg(bf.cov, '表紙の写真') : ''}<span class="ttl">${esc($('bfName').value.trim() || '御朱印帳')}</span></div>
+    <div class="bfb"><label class="dirb"><span class="ti ti-photo"></span> ${bf.cov ? '写真を変える' : '写真を選ぶ'}<input type="file" accept="image/*" id="bfCovIn"></label>${bf.cov ? '<button type="button" class="dirb" id="bfCovRot"><span class="ti ti-rotate-clockwise"></span> 回転</button><button type="button" class="dirb" id="bfCovX"><span class="ti ti-x"></span> 写真を外す（色だけに）</button>' : ''}</div>`;
+  fillPhotos($('bfCov'));
+}
+$('bfCov').addEventListener('change', async e => { if (e.target.id === 'bfCovIn') { const it = (await fileItems([...e.target.files]))[0]; if (it) { bf.cov = it; renderCov(); } } });
+$('bfCov').addEventListener('click', e => {
+  if (e.target.closest('#bfCovX')) { bf.cov = null; renderCov(); return; }
+  const r = e.target.closest('#bfCovRot'); if (r) { r.disabled = true; turn(bf.cov).then(renderCov).catch(x => { r.disabled = false; if (x.message !== 'AUTH') toast(msgOf(x)); }); }
+});
+$('bfName').addEventListener('input', () => { const t = $('bfCov').querySelector('.ttl'); if (t) t.textContent = $('bfName').value.trim() || '御朱印帳'; });
 $('bfSug').addEventListener('click', e => { const c = e.target.closest('[data-sug]'); if (c) { $('bfName').value = c.dataset.sug; $('bfErr').textContent = ''; } });
 $('bfCol').addEventListener('click', e => { const c = e.target.closest('[data-col]'); if (c) { bf.col = c.dataset.col; renderCols(); } });
 // 記録の画面から帳を作ったとき、できた帳（やめたら null）を知らせる
@@ -277,7 +289,8 @@ $('bookForm').addEventListener('submit', async e => {
   if (!(pages >= 1 && pages <= 200)) { $('bfErr').textContent = 'ページ数は1〜200にしてください'; $('bfPages').focus(); return; }
   const btn = $('bfSave'); btn.disabled = true; btn.textContent = '保存しています…';
   try {
-    const r = await call('saveBook', { id: bf.id, n, from: $('bfFrom').value.trim(), d: $('bfDate').value, pages, col: bf.col, st: $('bfSt').value });
+    if (bf.cov && !bf.cov.up) { btn.textContent = '写真を送っています…'; await upload(bf.cov); btn.textContent = '保存しています…'; }
+    const r = await call('saveBook', { id: bf.id, n, from: $('bfFrom').value.trim(), d: $('bfDate').value, pages, col: bf.col, st: $('bfSt').value, cov: bf.cov ? bf.cov.up : null });
     D = r.data; cache(); renderAll();
     $('ovBook').classList.remove('on'); toast(bf.id ? '保存しました' : '御朱印帳を追加しました');
     if (bookCb) { const f = bookCb; bookCb = null; f(r.book.id); }
@@ -310,7 +323,7 @@ function renderMap() {
   $('mCount').textContent = all.length ? all.length + '件' : '';
   const list = shownShrines().slice().sort((a, b) => (b.created || 0) - (a.created || 0));
   const noPos = list.filter(s => s.lat == null).length;
-  $('mapNote').textContent = (noPos ? '位置がわからない寺社が ' + noPos + '件あり、地図には出ていません（寺社のページの「地図で位置を決める」から入れられます）。' : '') + '拡大すると、まだ行っていない近くの寺社も薄いピンで出ます。';
+  $('mapNote').textContent = (noPos ? '位置がわからない寺社が ' + noPos + '件あり、地図には出ていません（寺社のページの「地図で位置を決める」から入れられます）。' : '') + '拡大すると、まだ行っていない近くの寺社も薄いピンで出ます。地図にない寺社は、その場所を長押しすると足せます。';
   drawPins(); renderPref(); if (here) renderNear();
   $('mapList').innerHTML = list.map(s => { const n = visitsOf(s.id).length; return `<div class="row" data-sh="${esc(s.id)}"><span class="dot${n ? '' : ' o'}"></span><div class="tx"><div class="t1">${esc(s.n)}</div><div class="t2">${esc(kindLb(s.k))}${placeLb(s) ? '・' + esc(placeLb(s)) : ''}${s.wish && s.want ? '・' + esc(s.want) : ''}</div></div><div class="nb">${n ? n + '回' : ''}${s.wish ? (n ? '<br>' : '') + '行きたい' + (s.when ? '<br>' + s.when + '月ごろ' : '') : ''}</div></div>`; }).join('')
     || `<p class="note" style="margin:0">${all.length ? 'ありません。' : 'まだありません。上で寺社を検索して、行きたいに入れたり保存したりできます。'}</p>`;
@@ -341,7 +354,20 @@ async function initMap() {
   osmTiles().addTo(LM); LM.attributionControl.setPrefix(false);
   LN = L.layerGroup().addTo(LM); LP = L.layerGroup().addTo(LM); LH = L.layerGroup().addTo(LM);
   LM.on('zoomend', () => drawPins()); LM.on('moveend', nearSoon);
+  // 長押し（PC は右クリック）で、その場所に寺社を足す
+  LM.on('contextmenu', e => pressAdd(e.latlng));
   drawPins();
+}
+let pressMk = null;
+async function pressAdd(ll) {
+  if (pressMk) pressMk.remove();
+  pressMk = L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'pin', html: pinSvg('神社', KIN, true, 26), iconSize: [26, 26], iconAnchor: [13, 13] }) }).addTo(LM);
+  if (navigator.vibrate) navigator.vibrate(10);
+  const lat = Math.round(ll.lat * 1e6) / 1e6, lon = Math.round(ll.lng * 1e6) / 1e6;
+  let pl = { p: '', a: '' };
+  toast('この場所の住所を調べています…');
+  try { pl = await call('placeAt', lat, lon); } catch (e) { if (e.message === 'AUTH') { pressMk.remove(); return; } }
+  openForm('manual', { n: '', lat, lon, p: pl.p, a: pl.a, pin: true });
 }
 function fillMapF() {
   const y = $('mfY'), b = $('mfB'), yv = y.value, bv = b.value;
@@ -503,10 +529,11 @@ let FM = null;
 function openForm(mode, s) {
   FM = { mode, s: Object.assign({}, s) };
   const x = FM.s, ed = mode === 'edit';
-  const head = ed ? '寺社を編集' : mode === 'manual' ? '寺社を手で入力' : '寺社を保存';
+  const head = ed ? '寺社を編集' : x.pin ? 'この場所に寺社を足す' : mode === 'manual' ? '寺社を手で入力' : '寺社を保存';
   $('wishBody').innerHTML = `<div class="ovh"><button class="ib" id="fmBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">${head}</div></div>
   <form class="fm" id="shForm" autocomplete="off" novalidate>
   ${mode === 'new' ? '<div class="src" style="margin:0 0 4px">検索結果から自動で入れました（直せます）</div>' : ''}
+  ${x.pin ? '<div class="src" style="margin:0 0 4px">地図で長押しした場所に置きます。都道府県と住所は場所から入れました（直せます）</div>' : ''}
   <label for="fN">名前</label><input id="fN" value="${esc(x.n || '')}" maxlength="60" placeholder="寺社の名前">
   <label for="fY">読み（なくても可）</label><input id="fY" value="${esc(x.yo || '')}" maxlength="80" placeholder="ひかわじんじゃ">
   <div class="g2" style="margin-top:14px"><div><label for="fK" style="margin-top:0">種類</label><select id="fK">${['神社', '寺', 'その他'].map(k => `<option value="${k}"${k === (x.k || '神社') ? ' selected' : ''}>${kindLb(k)}</option>`).join('')}</select></div><div><label for="fP" style="margin-top:0">都道府県</label><select id="fP">${prefOpts(x.p)}</select></div></div>
@@ -523,7 +550,7 @@ function openForm(mode, s) {
       : '<button class="btn pri" id="fSave" style="width:100%;margin-top:10px"><span class="ti ti-star"></span> 行きたいに入れる</button><button type="button" class="btn" id="fOnly" style="width:100%;margin-top:8px">保存だけする</button>'}
   </form>`;
   $('ovWish').classList.add('on'); $('ovWish').scrollTop = 0;
-  $('fmBack').onclick = () => $('ovWish').classList.remove('on');
+  $('fmBack').onclick = () => { $('ovWish').classList.remove('on'); if (pressMk) { pressMk.remove(); pressMk = null; } };
   $('shForm').onsubmit = e => { e.preventDefault(); saveForm(!ed); };
   if ($('fOnly')) $('fOnly').onclick = () => saveForm(false);
   if (mode === 'manual' && !x.n) setTimeout(() => $('fN').focus(), 60);
@@ -539,6 +566,7 @@ async function saveForm(wish) {
     const r = await call('saveShrine', rec);
     D = r.data; cache(); renderAll();
     $('ovWish').classList.remove('on');
+    if (pressMk) { pressMk.remove(); pressMk = null; }
     if (FM.mode === 'edit') { openShrine(r.shrine.id); toast('保存しました'); }
     else { $('mRes').innerHTML = ''; $('mQ').value = ''; toast(wish ? '行きたいに入れました' : '寺社を保存しました'); openShrine(r.shrine.id); }
   } catch (err) { if (err.message !== 'AUTH') $('fErr').textContent = msgOf(err); }
@@ -709,7 +737,10 @@ document.addEventListener('click', e => {
 /* ---- 御朱印の紙・記録の一覧 ---- */
 const allG = () => (D ? D.visits : []).slice().sort((a, b) => (b.d > a.d ? 1 : b.d < a.d ? -1 : (b.created || 0) - (a.created || 0))).flatMap(v => (v.g || []).map(g => ({ v, g })));
 var QUEUE = [];   // 圏外でためた記録（下の「圏外のとき」）
-const usedPages = bid => { const s = new Set(); (D ? D.visits : []).forEach(v => (v.g || []).forEach(g => { if (g.b === bid) s.add(g.p); })); QUEUE.forEach(q => q.g.forEach(g => { if (g.b === bid) s.add(g.p); })); return s; };
+// 御朱印が使うページ（「2ページ分」なら p と p+1）と、表に出すページの書き方
+const gps = g => g.two ? [+g.p, +g.p + 1] : [+g.p];
+const pLb = g => g.two ? g.p + '・' + (+g.p + 1) : String(g.p);
+const usedPages = bid => { const s = new Set(); (D ? D.visits : []).forEach(v => (v.g || []).forEach(g => { if (g.b === bid) gps(g).forEach(p => s.add(p)); })); QUEUE.forEach(q => q.g.forEach(g => { if (g.b === bid) gps(g).forEach(p => s.add(p)); })); return s; };
 const bookById = id => (D ? D.books : []).find(b => b.id === id);
 const dmain = d => D && D.prefs && D.prefs.df === 's' ? sdate(d) : wdate(d);
 const kdate = s => { const [y, m, d] = s.split('-').map(Number), r = rw(y); return '令和' + (r === 1 ? '元' : kn(r)) + '年' + kn(m) + '月' + kn(d) + '日'; };
@@ -717,8 +748,9 @@ const shortName = n => { const s = String(n || '').replace(/^.*\s/, '').replace(
 // 御朱印の紙。o：''（押すと詳細）・'big'（詳細の大きい画像）・'plain'（押しても何もしない）
 function paper(v, g, o) {
   const s = shById(v.s) || { n: '', k: '' }, lb = esc(s.n) + 'の御朱印 ' + sdate(v.d);
-  const at = g && !o ? ` data-g="${esc(g.id)}" role="button" tabindex="0"` : '';
-  if (g && g.img) return `<div class="paper"${at} aria-label="${lb}"><img data-pid="${esc(g.img.t)}"${o === 'big' ? ` data-full="${esc(g.img.f)}"` : ''} alt="${lb}"></div>`;
+  const half = o === 'hl' || o === 'hr', at = g && (!o || half) ? ` data-g="${esc(g.id)}" role="button" tabindex="0"` : '';
+  const cls = half ? ' ' + o : g && g.two && o !== 'big' ? ' two' : '';
+  if (g && g.img) return `<div class="paper${cls}"${at} aria-label="${lb}"><img data-pid="${esc(g.img.t)}"${o === 'big' ? ` data-full="${esc(g.img.f)}"` : ''} alt="${lb}"></div>`;
   const c = shortName(s.n) || '御朱印';
   return `<div class="paper"${at} aria-label="${lb}"><span class="v hb">奉拝</span><span class="sl${s.k === '寺' ? ' sq' : ''}">${esc(c[0])}</span><span class="v nm">${esc(c)}</span><span class="v dt">${kdate(v.d)}</span></div>`;
 }
@@ -729,7 +761,7 @@ function visitsHtml(id) {
   return vs.map(v => `<div class="vrow"><div class="vh"><div class="t1" style="font-family:var(--tf)">${dmain(v.d)}${v.t ? ' ' + esc(v.t) : ''}</div><button type="button" class="dirb" data-ev="${esc(v.id)}"><span class="ti ti-pencil"></span> 編集</button></div>
     <div style="font-size:12px;color:var(--mute)">${esc(v.w || '天気なし')}${v.m ? '・' + esc(v.m) : ''}</div>
     ${(v.ph || []).length ? `<div class="exs" style="margin-top:6px">${v.ph.map(x => `<div><img data-pid="${esc(x.t)}" data-vf="${esc(x.f)}" alt="境内の写真"></div>`).join('')}</div>` : ''}
-    ${(v.g || []).length ? `<div class="strip" style="margin-top:8px">${v.g.map(g => `<div>${paper(v, g)}<div class="cap">${esc((bookById(g.b) || {}).n || '')} ${g.p}p・¥${g.fee}</div></div>`).join('')}</div>` : '<div style="font-size:13px;color:var(--mute);margin-top:4px">御朱印なし（参拝のみ）</div>'}</div>`).join('');
+    ${(v.g || []).length ? `<div class="strip" style="margin-top:8px">${v.g.map(g => `<div>${paper(v, g)}<div class="cap">${esc((bookById(g.b) || {}).n || '')} ${pLb(g)}p・¥${g.fee}</div></div>`).join('')}</div>` : '<div style="font-size:13px;color:var(--mute);margin-top:4px">御朱印なし（参拝のみ）</div>'}</div>`).join('');
 }
 const isMile = n => n > 0 && (n < 50 ? n % 10 === 0 : n % 50 === 0);
 
@@ -737,8 +769,13 @@ const isMile = n => n > 0 && (n < 50 ? n % 10 === 0 : n % 50 === 0);
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
 const bk = { id: '', cur: 0, n: 0, busy: false, th: 0, rtl: LS.get('pg.rtl') !== '0', spread: LS.get('pg.spread') !== '0' };
 const findG = id => { for (const v of (D ? D.visits : [])) { const g = (v.g || []).find(y => y.id === id); if (g) return { v, g }; } return null; };
-const gAt = k => { for (const v of (D ? D.visits : [])) { const g = (v.g || []).find(y => y.b === bk.id && y.p === k + 1); if (g) return { v, g }; } return null; };
-const pageHtml = k => { if (k < 0 || k >= bk.n) return '<div class="nopage"></div>'; const x = gAt(k); return (x ? paper(x.v, x.g) : '<div class="empty">空きページ</div>') + `<span class="pno">${k + 1}</span>`; };
+const gAt = k => { for (const v of (D ? D.visits : [])) { const g = (v.g || []).find(y => y.b === bk.id && gps(y).includes(k + 1)); if (g) return { v, g }; } return null; };
+const pageHtml = k => {
+  if (k < 0 || k >= bk.n) return '<div class="nopage"></div>';
+  const x = gAt(k), firstHalf = x && x.g.p === k + 1;
+  const o = x && x.g.two ? ((firstHalf === bk.rtl) ? 'hr' : 'hl') : '';
+  return (x ? paper(x.v, x.g, o) : '<div class="empty">空きページ</div>') + `<span class="pno">${k + 1}</span>`;
+};
 const units = () => bk.spread ? Math.ceil(bk.n / 2) : bk.n;
 const first = u => bk.spread ? u * 2 : u;
 const sgn = () => bk.rtl ? 1 : -1;
@@ -761,7 +798,7 @@ function openBook(id, page) {
 function pageCap() {
   const a = first(bk.cur), nm = k => { const x = gAt(k); return x ? shortName((shById(x.v.s) || {}).n) : ''; };
   if (!bk.spread) return (a + 1) + ' / ' + bk.n + ' ページ' + (nm(a) ? '・' + nm(a) : '');
-  const b = Math.min(a + 1, bk.n - 1), ns = [a, b].filter((k, i) => i === 0 || k !== a).map(nm).filter(Boolean);
+  const b = Math.min(a + 1, bk.n - 1), ga = gAt(a), gb = gAt(b), ns = [a, b].filter((k, i) => i === 0 || (k !== a && !(ga && gb && ga.g === gb.g))).map(nm).filter(Boolean);
   return (a + 1) + (b > a ? '–' + (b + 1) : '') + ' / ' + bk.n + ' ページ' + (ns.length ? '・' + ns.join('、') : '');
 }
 function setLeaf(th) {
@@ -873,7 +910,7 @@ function openG(id, keep) {
   <dl class="kv">
    <dt>参拝日</dt><dd>${dboth(v.d)}${v.t ? ' ' + esc(v.t) : ''}</dd>
    <dt>天気</dt><dd>${esc(v.w || 'なし')}</dd>
-   <dt>御朱印帳</dt><dd>${esc(b.n)}・${g.p}ページ</dd>
+   <dt>御朱印帳</dt><dd>${esc(b.n)}・${pLb(g)}ページ${g.two ? '（2ページ分）' : ''}</dd>
    <dt>初穂料</dt><dd>¥${(+g.fee || 0).toLocaleString()}</dd>
    ${v.g.length > 1 ? `<dt>同じ日</dt><dd>この参拝で ${v.g.length} 体</dd>` : ''}
    ${g.m ? `<dt>メモ</dt><dd>${esc(g.m)}</dd>` : ''}
@@ -913,6 +950,7 @@ function editG(id) {
   <div class="src" id="egPN"></div>
   <label for="egF">初穂料（円）</label><input id="egF" type="number" min="0" step="100" inputmode="numeric" value="${+g.fee || 0}">
   <label for="egM">メモ</label><textarea id="egM" maxlength="300" placeholder="限定の御朱印・書いてくださった方など">${esc(g.m || '')}</textarea>
+  <label class="ckb"><input type="checkbox" id="egTwo"${g.two ? ' checked' : ''}> 2ページ分（次のページも使う）</label>
   <label class="ckb"><input type="checkbox" id="egFav"${g.fav ? ' checked' : ''}> お気に入り</label>
   <label for="egV">参拝</label><select id="egV"><option value="">この参拝のまま（${esc(shortName(s.n))}・${sdate(v.d)}）</option>${others.map(o => `<option value="${esc(o.id)}">別の参拝へ移す：${esc(shortName((shById(o.s) || {}).n))}・${sdate(o.d)}</option>`).join('')}</select>
   <div class="err" id="egErr" role="alert"></div>
@@ -933,9 +971,10 @@ function editG(id) {
     fillPhotos($('egEx'));
   };
   const pn = () => {
-    const b = bookById($('egB').value), p = Math.round(+$('egP').value);
-    let o = null; for (const w of D.visits) for (const y of w.g || []) if (y !== g && y.b === b.id && y.p === p) o = { v: w, g: y };
-    $('egPN').textContent = p > b.pages ? '「' + b.n + '」は ' + b.pages + ' ページまでです' : o ? p + 'ページには ' + ((shById(o.v.s) || {}).n || '') + ' の御朱印があります。保存すると入れ替えます' : '';
+    const b = bookById($('egB').value), p = Math.round(+$('egP').value), two = $('egTwo').checked, ps = two ? [p, p + 1] : [p];
+    const os = []; for (const w of D.visits) for (const y of w.g || []) if (y !== g && y.b === b.id && gps(y).some(q => ps.includes(q))) os.push({ v: w, g: y });
+    const o = os[0], swap = os.length === 1 && o.g.p === p && !!o.g.two === two;
+    $('egPN').textContent = ps[ps.length - 1] > b.pages ? '「' + b.n + '」は ' + b.pages + ' ページまでです' : !os.length ? '' : swap ? pLb(o.g) + 'ページには ' + ((shById(o.v.s) || {}).n || '') + ' の御朱印があります。保存すると入れ替えます' : ps.join('・') + 'ページには、もう御朱印があります（2ページ分とは入れ替えられません）';
   };
   drawPh(); drawEx(); pn();
   $('ovEdit').classList.add('on'); $('ovEdit').scrollTop = 0;
@@ -948,11 +987,12 @@ function editG(id) {
     else { const u = usedPages(bid), b = bookById(bid), mx = u.size ? Math.max(...u) : 0; let p = mx < b.pages ? mx + 1 : ''; if (!p) for (let k = 1; k <= b.pages; k++) if (!u.has(k)) { p = k; break; } $('egP').value = p; }
     pn();
   };
-  $('egP').oninput = pn;
+  $('egP').oninput = pn; $('egTwo').onchange = pn;
   $('egForm').onsubmit = async e => {
     e.preventDefault();
     const b = bookById($('egB').value), p = Math.round(+$('egP').value), err = m => { $('egErr').textContent = m; };
     if (!(p >= 1 && p <= b.pages)) { err('「' + b.n + '」は 1〜' + b.pages + ' ページです'); $('egP').focus(); return; }
+    if ($('egTwo').checked && p + 1 > b.pages) { err('2ページ分なので ' + p + '・' + (p + 1) + ' ページを使います。「' + b.n + '」は ' + b.pages + ' ページまでです'); $('egP').focus(); return; }
     const btn = $('egSave'), items = (E.img ? [E.img] : []).concat(E.ex);
     btn.disabled = true; err('');
     try {
@@ -960,7 +1000,7 @@ function editG(id) {
       for (const it of items) { if (!it.up) btn.textContent = '写真を送っています ' + (++n) + '…'; await upload(it); }
       btn.textContent = '保存しています…';
       const to = $('egV').value;
-      const r = await call('saveGoshuin', id, { b: b.id, p, fee: Math.round(+$('egF').value) || 0, m: $('egM').value.trim(), fav: $('egFav').checked, img: E.img ? E.img.up : null, ex: E.ex.map(y => y.up), v: to });
+      const r = await call('saveGoshuin', id, { b: b.id, p, two: $('egTwo').checked, fee: Math.round(+$('egF').value) || 0, m: $('egM').value.trim(), fav: $('egFav').checked, img: E.img ? E.img.up : null, ex: E.ex.map(y => y.up), v: to });
       D = r.data; cache(); close(); renderAll();
       const ms = [];
       if (r.swapped) ms.push(p + 'ページの御朱印と入れ替えました');
@@ -970,7 +1010,7 @@ function editG(id) {
     } catch (x) { if (x.message !== 'AUTH') err(msgOf(x)); }
     finally { btn.disabled = false; btn.textContent = '保存する'; }
   };
-  $('egDel').onclick = () => ask((s.n || '') + ' の御朱印（「' + (bookById(g.b) || {}).n + '」' + g.p + 'ページ）を消します。30日のあいだは設定の「ごみ箱」から元に戻せます。', '消す', async () => {
+  $('egDel').onclick = () => ask((s.n || '') + ' の御朱印（「' + (bookById(g.b) || {}).n + '」' + pLb(g) + 'ページ）を消します。30日のあいだは設定の「ごみ箱」から元に戻せます。', '消す', async () => {
     try { const r = await call('delGoshuin', id); D = r.data; cache(); close(); $('ovG').classList.remove('on'); renderAll(); toast('ごみ箱に入れました'); }
     catch (x) { if (x.message !== 'AUTH') $('egErr').textContent = msgOf(x); }
   });
@@ -1004,17 +1044,25 @@ function renderSort() {
   $('soBack').onclick = () => { if (!SO.dirty) { $('ovSort').classList.remove('on'); return; } ask('並べ替えた内容を保存せずに戻ります。', '保存せずに戻る', () => $('ovSort').classList.remove('on')); };
   $('soDone').onclick = async () => {
     if (!SO.dirty) { $('ovSort').classList.remove('on'); return; }
-    const map = {}; SO.pages.forEach((gid, k) => { if (gid) map[gid] = k + 1; });
+    const map = {}; SO.pages.forEach((gid, k) => { if (gid && map[gid] == null) map[gid] = k + 1; });
     const btn = $('soDone'); btn.disabled = true; btn.textContent = '保存しています…';
     try { const r = await call('setPages', bk.id, map); D = r.data; cache(); $('ovSort').classList.remove('on'); renderAll(); toast('並べ替えを保存しました'); }
     catch (err) { if (err.message !== 'AUTH') toast(msgOf(err)); btn.disabled = false; btn.textContent = '完了'; }
   };
 }
+// 2ページ分の御朱印は2ページまとめて動かす。入れ替えは同じ大きさで同じページから始まるときだけ
 function movePage(a, c) {
-  const ga = SO.pages[a], gc = SO.pages[c];
-  if (!ga || a === c) { renderSort(); return; }
-  SO.pages[c] = ga; SO.pages[a] = gc; SO.dirty = true;
-  toast(gc ? (a + 1) + 'ページと' + (c + 1) + 'ページを入れ替えました' : (a + 1) + 'ページを' + (c + 1) + 'ページへ動かしました');
+  const ga = SO.pages[a]; if (!ga || a === c) { renderSort(); return; }
+  const n = SO.pages.length, sa = SO.pages.indexOf(ga), len = SO.pages.filter(x => x === ga).length;
+  c = Math.min(c, n - len); if (c === sa) { renderSort(); return; }
+  const put = (gid, s, l) => { for (let i = 0; i < l; i++) SO.pages[s + i] = gid; };
+  const others = [...new Set(SO.pages.slice(c, c + len).filter(x => x && x !== ga))], o = others[0];
+  if (!others.length) { put(null, sa, len); put(ga, c, len); }
+  else if (others.length === 1 && SO.pages.indexOf(o) === c && SO.pages.filter(x => x === o).length === len && (c + len <= sa || sa + len <= c)) { put(o, sa, len); put(ga, c, len); }
+  else { toast('2ページ分の御朱印があるので、ここには動かせません。空いているページか、同じ大きさの御朱印のところへ動かしてください'); renderSort(); return; }
+  SO.dirty = true;
+  const lb = (s, l) => l > 1 ? (s + 1) + '・' + (s + 2) : String(s + 1);
+  toast(o ? lb(sa, len) + 'ページと' + lb(c, len) + 'ページを入れ替えました' : lb(sa, len) + 'ページを' + lb(c, len) + 'ページへ動かしました');
   renderSort();
 }
 {
@@ -1064,7 +1112,7 @@ function trName(t) {
   if (t.k === 'b') return '御朱印帳：' + t.x.n;
   if (t.k === 'v') return '参拝：' + shn(t.x.s) + '・' + sdate(t.x.d) + ((t.x.g || []).length ? '（御朱印' + t.x.g.length + '体も）' : '');
   const b = bookById(t.x.b) || ((D.trash || []).find(u => u.k === 'b' && u.x.id === t.x.b) || {}).x;
-  return '御朱印：' + shn(t.v.s) + '・' + sdate(t.v.d) + (b ? '（' + b.n + ' ' + t.x.p + 'ページ）' : '');
+  return '御朱印：' + shn(t.v.s) + '・' + sdate(t.v.d) + (b ? '（' + b.n + ' ' + pLb(t.x) + 'ページ）' : '');
 }
 function renderTrash() {
   const tr = (D ? D.trash || [] : []).filter(t => Date.now() - t.at < 30 * 864e5).slice().sort((a, b) => b.at - a.at);
@@ -1089,7 +1137,7 @@ function defBook() {
 // この帳の次の空きページ（記録と、入力中のほかの御朱印を除く）
 function nextPage(bid, skip) {
   const b = bookById(bid); if (!b) return 1;
-  const used = usedPages(bid); AF.rows.forEach(r => { if (r !== skip && r.b === bid && r.p) used.add(+r.p); });
+  const used = usedPages(bid); AF.rows.forEach(r => { if (r !== skip && r.b === bid && r.p) gps(r).forEach(q => used.add(q)); });
   const mx = used.size ? Math.max(...used) : 0;
   if (mx < b.pages) return mx + 1;
   for (let p = 1; p <= b.pages; p++) if (!used.has(p)) return p;
@@ -1112,7 +1160,7 @@ function editVisit(vid) {
   const back = { tab: curTab(), sh: $('ovShrine').classList.contains('on') ? curSh : null, g: $('ovG').classList.contains('on') ? curG : null };
   ['ovShrine', 'ovG'].forEach(id => $(id).classList.remove('on'));
   AF = { edit: vid, back, pick: null, ph: (v.ph || []).map(oldItem),
-    rows: (v.g || []).map(g => ({ id: g.id, b: g.b, p: g.p, fee: g.fee, m: g.m || '', fav: !!g.fav, img: g.img ? oldItem(g.img) : null, ex: (g.ex || []).map(oldItem) })) };
+    rows: (v.g || []).map(g => ({ id: g.id, b: g.b, p: g.p, two: !!g.two, fee: g.fee, m: g.m || '', fav: !!g.fav, img: g.img ? oldItem(g.img) : null, ex: (g.ex || []).map(oldItem) })) };
   $('aQ').value = ''; $('aRes').innerHTML = ''; $('aErr').textContent = '';
   $('aDate').value = v.d; $('aTime').value = v.t || ''; $('aMemo').value = v.m || '';
   editMode(true);
@@ -1150,6 +1198,7 @@ function renderRows() {
   $('noG').hidden = !AF.rows.length;
   $('gList').innerHTML = AF.rows.length ? AF.rows.map((r, k) => `<div class="gcard"><div><div class="ph">${r.img ? phImg(r.img, '選んだ御朱印の写真') : '<span class="ti ti-camera"></span>'}<input type="file" accept="image/*" data-gi="${k}" aria-label="御朱印の写真を選ぶ"></div>${r.img ? `<button type="button" class="dirb" data-rot="${k}" style="width:100%;margin-top:6px"><span class="ti ti-rotate-clockwise"></span> 回転</button>` : ''}</div>
     <div><div class="g2"><div><label for="gb${k}" style="margin-top:0">御朱印帳</label><select id="gb${k}" data-gb="${k}">${D && D.books.length ? '' : '<option value="">（まだありません）</option>'}${bookOpts(r.b)}</select></div><div><label for="gp${k}" style="margin-top:0">ページ</label><input id="gp${k}" type="number" min="1" inputmode="numeric" value="${r.p}" data-gp="${k}"></div></div>
+    <label class="ckb" style="margin-top:6px"><input type="checkbox" data-g2="${k}"${r.two ? ' checked' : ''}> 2ページ分（次のページも使う）</label>
     <label for="gf${k}">初穂料（円）</label><input id="gf${k}" type="number" min="0" step="100" inputmode="numeric" value="${r.fee}" data-gf="${k}">
     <label>追加の写真（なくても可）</label><div class="exs">${r.ex.map((x, j) => `<div>${phImg(x, '追加の写真')}<button type="button" class="exx" data-exx="${k}.${j}" aria-label="この写真を外す">×</button></div>`).join('')}<label>＋ 案内の紙・封筒など<input type="file" accept="image/*" multiple data-gex="${k}"></label></div>
     <button type="button" class="btn" data-gx="${k}" style="margin-top:8px;width:100%">この御朱印を外す</button></div></div>`).join('')
@@ -1166,6 +1215,7 @@ $('noG').onclick = () => { AF.rows = []; renderRows(); };
 $('gList').addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.gi != null) { const r = AF.rows[+t.dataset.gi], it = (await fileItems([...t.files]))[0]; if (it) { r.img = it; renderRows(); } return; }
+  if (t.dataset.g2 != null) { const r = AF.rows[+t.dataset.g2]; r.two = t.checked; if (r.two && usedPages(r.b).has(+r.p + 1)) toast((+r.p + 1) + 'ページはもう使われています。ページを確かめてください'); return; }
   if (t.dataset.gex != null) { const r = AF.rows[+t.dataset.gex]; r.ex.push(...await fileItems([...t.files])); renderRows(); return; }
   if (t.dataset.gb != null) {
     const r = AF.rows[+t.dataset.gb];
@@ -1266,6 +1316,7 @@ $('addForm').addEventListener('submit', async e => {
     const p = Math.round(+r.p);
     if (!r.p && usedPages(b.id).size >= b.pages) { err('「' + b.n + '」は満帳です。御朱印帳の欄で「＋ 新しい御朱印帳を作る」を選んでください（' + (k + 1) + '体目）'); return; }
     if (!(p >= 1 && p <= b.pages)) { err('「' + b.n + '」は 1〜' + b.pages + ' ページです（' + (k + 1) + '体目）'); $('gp' + k).focus(); return; }
+    if (r.two && p + 1 > b.pages) { err('2ページ分なので ' + p + '・' + (p + 1) + ' ページを使います。「' + b.n + '」は ' + b.pages + ' ページまでです（' + (k + 1) + '体目）'); $('gp' + k).focus(); return; }
   }
   const btn = $('aSave'), items = AF.ph.concat(...AF.rows.map(r => (r.img ? [r.img] : []).concat(r.ex)));
   btn.disabled = true;
@@ -1284,7 +1335,7 @@ $('addForm').addEventListener('submit', async e => {
     for (const it of items) { btn.textContent = '写真を送っています ' + (++n) + '/' + items.length + '…'; await upload(it); }
     btn.textContent = '記録を保存しています…';
     const before = allG().length;
-    const r = await call('saveVisit', { id: AF.edit || '', s: AF.pick.id, d, t: $('aTime').value, m: $('aMemo').value.trim(), ph: AF.ph.map(x => x.up), g: AF.rows.map(x => ({ id: x.id || '', b: x.b, p: Math.round(+x.p), fee: Math.round(+x.fee) || 0, m: x.m || '', fav: !!x.fav, img: x.img ? x.img.up : null, ex: x.ex.map(y => y.up) })) });
+    const r = await call('saveVisit', { id: AF.edit || '', s: AF.pick.id, d, t: $('aTime').value, m: $('aMemo').value.trim(), ph: AF.ph.map(x => x.up), g: AF.rows.map(x => ({ id: x.id || '', b: x.b, p: Math.round(+x.p), two: !!x.two, fee: Math.round(+x.fee) || 0, m: x.m || '', fav: !!x.fav, img: x.img ? x.img.up : null, ex: x.ex.map(y => y.up) })) });
     D = r.data; cache();
     if (AF.edit) {
       const vid = AF.edit, gone = (D.trash || []).filter(t => t.k === 'g' && t.v && t.v.id === vid && Date.now() - t.at < 60000).length;
@@ -1770,7 +1821,7 @@ function csvText(vs) {
   vs.slice().sort(byDate).forEach(v => {
     const s = shById(v.s) || {};
     ((v.g || []).length ? v.g : [null]).forEach(g => rows.push([v.d, v.t || '', s.n || '', s.yo || '', kindLb(s.k), s.p || '', s.a || '', v.w || '', v.m || '',
-      g ? (bookById(g.b) || {}).n || '' : '', g ? g.p : '', g ? g.fee : '', g && g.fav ? '★' : '', g ? g.m || '' : '']));
+      g ? (bookById(g.b) || {}).n || '' : '', g ? pLb(g) : '', g ? g.fee : '', g && g.fav ? '★' : '', g ? g.m || '' : '']));
   });
   return '﻿' + rows.map(r => r.map(c => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
 }
@@ -1878,7 +1929,7 @@ const qName = e => e.sh ? e.sh.n : (shById(e.s) || {}).n || '寺社';
 async function enqueue(shrine, v) {
   const P = it => { if (it.up) return { up: it.up }; const m = makePhoto(it); return { full: m.full, thumb: m.thumb }; };
   const e = { qid: 'q' + Date.now() + Math.random().toString(36).slice(2, 6), at: Date.now(), sh: shrine, s: shrine ? '' : AF.pick.id, d: v.d, t: v.t, m: v.m,
-    ph: AF.ph.map(P), g: AF.rows.map(x => ({ b: x.b, p: Math.round(+x.p), fee: Math.round(+x.fee) || 0, m: x.m || '', fav: !!x.fav, img: x.img ? P(x.img) : null, ex: x.ex.map(P) })), err: '' };
+    ph: AF.ph.map(P), g: AF.rows.map(x => ({ b: x.b, p: Math.round(+x.p), two: !!x.two, fee: Math.round(+x.fee) || 0, m: x.m || '', fav: !!x.fav, img: x.img ? P(x.img) : null, ex: x.ex.map(P) })), err: '' };
   await QDB.put(e); QUEUE.push(e);
 }
 function renderPend() { const n = QUEUE.length; $('pendNote').textContent = n ? '（まだ送っていない記録：' + n + '件）' : ''; }
@@ -1894,11 +1945,12 @@ function fixQPages(e) {
   e.g.forEach(g => {
     const bo = bookById(g.b); if (!bo) return;
     const s = taken[g.b] || (taken[g.b] = usedPagesOf(g.b, e));
-    if (s.has(g.p)) { for (let p = 1; p <= bo.pages; p++) if (!s.has(p)) { g.p = p; break; } }
-    s.add(g.p);
+    const fits = p => gps({ p, two: g.two }).every(q => q <= bo.pages && !s.has(q));
+    if (!fits(g.p)) { for (let p = 1; p <= bo.pages; p++) if (fits(p)) { g.p = p; break; } }
+    gps(g).forEach(q => s.add(q));
   });
 }
-const usedPagesOf = (bid, skip) => { const s = new Set(); (D ? D.visits : []).forEach(v => (v.g || []).forEach(g => { if (g.b === bid) s.add(g.p); })); QUEUE.forEach(q => { if (q !== skip) q.g.forEach(g => { if (g.b === bid) s.add(g.p); }); }); return s; };
+const usedPagesOf = (bid, skip) => { const s = new Set(); (D ? D.visits : []).forEach(v => (v.g || []).forEach(g => { if (g.b === bid) gps(g).forEach(p => s.add(p)); })); QUEUE.forEach(q => { if (q !== skip) q.g.forEach(g => { if (g.b === bid) gps(g).forEach(p => s.add(p)); }); }); return s; };
 document.addEventListener('click', async e => {
   if (e.target.closest('#qGo')) { flushQueue(true); return; }
   const r = e.target.closest('[data-qre]');
@@ -1927,7 +1979,7 @@ async function flushQueue(byHand) {
         };
         const ph = []; for (const p of e.ph) ph.push(await up(p));
         const g = [];
-        for (const x of e.g) { const img = await up(x.img), ex = []; for (const y of x.ex) ex.push(await up(y)); g.push({ id: '', b: x.b, p: x.p, fee: x.fee, m: x.m, fav: x.fav, img, ex }); }
+        for (const x of e.g) { const img = await up(x.img), ex = []; for (const y of x.ex) ex.push(await up(y)); g.push({ id: '', b: x.b, p: x.p, two: !!x.two, fee: x.fee, m: x.m, fav: x.fav, img, ex }); }
         const r = await call('saveVisit', { id: '', s: e.s, d: e.d, t: e.t, m: e.m, ph, g });
         D = r.data; cache();
         await QDB.del(e.qid); QUEUE = QUEUE.filter(q => q !== e); sent++; gs += e.g.length;

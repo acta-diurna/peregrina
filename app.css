@@ -54,6 +54,10 @@ h2 small{font-family:inherit;font-size:13px;color:var(--mute);font-weight:400}
 .cap{font-size:12px;color:var(--mute);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .paper{position:relative;aspect-ratio:11/16;background:var(--paper);border-radius:min(var(--r),6px);color:var(--sumi);overflow:hidden;cursor:pointer;border:.5px solid color-mix(in srgb,var(--sumi) 14%,transparent);font-family:"Shippori Mincho","Yu Mincho",serif;container-type:inline-size}
 .paper img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* 2ページ分：帳では写真の左半分・右半分。一覧では写真全体 */
+.paper.hl img,.paper.hr img{width:200%;max-width:none}
+.paper.hr img{left:-100%}
+.paper.two img{object-fit:contain;background:var(--paper)}
 .paper .v{position:absolute;writing-mode:vertical-rl;white-space:nowrap}
 .paper .hb{top:7%;right:12%;font-size:9cqw}
 .paper .nm{top:50%;left:50%;transform:translate(-50%,-50%);font-size:17cqw;font-weight:700;letter-spacing:.06em;z-index:2}
@@ -94,9 +98,15 @@ html.iosf[data-skin^=d] .tabs{margin-bottom:calc(10px + max(env(safe-area-inset-
 .prog span{font-size:14px;color:var(--mute);font-weight:400}
 .shelf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .cov{display:block;width:100%;aspect-ratio:11/16;border-radius:4px 8px 8px 4px;position:relative;cursor:pointer;border:0;padding:0;overflow:hidden}
-.cov .ttl{position:absolute;top:10%;right:16%;writing-mode:vertical-rl;text-orientation:upright;max-height:80%;overflow:hidden;letter-spacing:.05em;background:#F4EEDF;color:#2B2622;font-family:"Shippori Mincho",serif;padding:8px 4px;font-size:13px;border:.5px solid #0003}
+.cov>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cov .ttl{z-index:1;position:absolute;top:10%;right:16%;writing-mode:vertical-rl;text-orientation:upright;max-height:80%;overflow:hidden;letter-spacing:.05em;background:#F4EEDF;color:#2B2622;font-family:"Shippori Mincho",serif;padding:8px 4px;font-size:13px;border:.5px solid #0003}
 .cov::before{content:"";position:absolute;left:6%;top:0;bottom:0;width:2px;background:#0002}
 .cov+.cap{text-align:center}
+.bfcov{display:flex;gap:12px;align-items:flex-end}
+.bfcov .cov{width:84px;flex:none;cursor:default}
+.bfcov .bfb{display:flex;flex-direction:column;gap:6px}
+.bfcov label.dirb{position:relative;overflow:hidden;margin:0}
+.bfcov label.dirb input{position:absolute;inset:0;opacity:0}
 .bookwrap{display:flex;justify-content:center;padding:14px 0 6px;touch-action:pan-y;user-select:none;-webkit-user-select:none;outline:none}
 .book{position:relative;width:min(80%,300px);aspect-ratio:11/16;perspective:1900px}
 .book .pgx{position:absolute;inset:0}
