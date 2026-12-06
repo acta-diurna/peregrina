@@ -629,7 +629,7 @@ function openShrine(id, keep) {
   ${s.before ? `<div class="src" style="margin-top:10px">行く前のメモ：${esc(s.before)}</div>` : ''}
   <h2>この寺社での記録</h2>
   ${visitsHtml(id)}
-  ${vs.length ? '<p class="note">参拝の記録がある寺社は消せません。</p>' : '<button type="button" class="btn dng" id="shDel" style="width:100%;margin-top:18px"><span class="ti ti-trash"></span> この寺社を消す</button>'}`;
+  <button type="button" class="btn dng" id="shDel" style="width:100%;margin-top:18px"><span class="ti ti-trash"></span> ${vs.length ? 'この寺社を記録ごと消す' : 'この寺社を消す'}</button>`;
   $('ovShrine').classList.add('on'); $('ovShrine').scrollTop = keep ? y : 0; fillPhotos($('shrineBody'));
   $('shBack').onclick = () => { $('ovShrine').classList.remove('on'); curSh = null; };
   $('shEdit').onclick = () => openForm('edit', s);
@@ -642,8 +642,9 @@ function openShrine(id, keep) {
   };
   $('hpSave').onclick = () => { const u = okUrl($('hpIn').value); if (u === null) { toast('URL を確かめてください（https:// から）'); $('hpIn').focus(); return; } setHp(u, u ? 'ホームページを登録しました' : 'URL を消しました'); };
   if ($('hpDel')) $('hpDel').onclick = () => setHp('', 'URL を消しました');
-  if ($('shDel')) $('shDel').onclick = () => ask('「' + s.n + '」を消します。' + (s.wish ? '行きたいのメモも一緒に消えます。' : '') + '30日のあいだは設定の「ごみ箱」から元に戻せます。', '消す', async () => {
-    try { const r = await call('delShrine', id); D = r.data; cache(); renderAll(); $('ovShrine').classList.remove('on'); curSh = null; toast('ごみ箱に入れました'); }
+  const nv = vs.length, ng = vs.reduce((a, v) => a + (v.g || []).length, 0);
+  if ($('shDel')) $('shDel').onclick = () => ask('「' + s.n + '」を消します。' + (nv ? '参拝 ' + nv + ' 件' + (ng ? 'と御朱印 ' + ng + ' 体' : '') + 'も一緒にごみ箱に入ります（写真も）。' : '') + (s.wish ? '行きたいのメモも一緒に消えます。' : '') + '30日のあいだは設定の「ごみ箱」から' + (nv ? 'まとめて' : '') + '元に戻せます。', nv ? '記録ごと消す' : '消す', async () => {
+    try { const r = await call('delShrine', id, nv > 0); D = r.data; cache(); renderAll(); $('ovShrine').classList.remove('on'); curSh = null; toast('ごみ箱に入れました'); }
     catch (err) { if (err.message !== 'AUTH') toast(msgOf(err)); }
   });
 }
@@ -1108,7 +1109,7 @@ $('bkSort').onclick = openSort;
 /* ---- ごみ箱（設定の中） ---- */
 function trName(t) {
   const shn = id => { const s = shById(id) || ((D.trash || []).find(u => u.k === 's' && u.x.id === id) || {}).x; return s ? s.n : '寺社'; };
-  if (t.k === 's') return '寺社：' + t.x.n;
+  if (t.k === 's') { const vs = t.vs || [], g = vs.reduce((a, v) => a + (v.g || []).length, 0); return '寺社：' + t.x.n + (vs.length ? '（参拝' + vs.length + '件' + (g ? '・御朱印' + g + '体' : '') + 'も）' : ''); }
   if (t.k === 'b') return '御朱印帳：' + t.x.n;
   if (t.k === 'v') return '参拝：' + shn(t.x.s) + '・' + sdate(t.x.d) + ((t.x.g || []).length ? '（御朱印' + t.x.g.length + '体も）' : '');
   const b = bookById(t.x.b) || ((D.trash || []).find(u => u.k === 'b' && u.x.id === t.x.b) || {}).x;
