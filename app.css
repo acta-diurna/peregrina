@@ -296,3 +296,20 @@ html.iosf[data-skin^=d] .tabs{margin-bottom:calc(10px + max(env(safe-area-inset-
 /* 寺社の検索 */
 .row.busy{opacity:.6;cursor:progress}
 .src a,.desc a{color:inherit}
+
+/* 御朱印帳・詳細・編集 */
+.paper[data-g]{cursor:pointer}
+.paper[data-g]:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+.gd .paper{cursor:zoom-in}
+.gd .paper img{object-fit:contain;background:var(--paper)}
+.favb.on{color:var(--acc)}
+.vrow{border-bottom:.5px solid var(--line);padding:10px 0}
+.vrow .vh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.exs img[data-full]{cursor:zoom-in}
+.phv{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:80;display:none;align-items:center;justify-content:center}
+.phv.on{display:flex}
+.phv img{max-width:100%;max-height:100%;object-fit:contain}
+.phv #phvX{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));right:8px;color:#fff}
+.phv #phvMsg{position:absolute;bottom:calc(20px + env(safe-area-inset-bottom,0px));left:0;right:0;text-align:center;color:#ccc;font-size:13px}
+.trrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:.5px solid var(--line);font-size:14px}
+.trrow small{display:block;font-size:12px;color:var(--mute)}

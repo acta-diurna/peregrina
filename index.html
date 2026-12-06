@@ -15,8 +15,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Bodoni+Moda:ital,wght@1,500&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-<link rel="stylesheet" href="app.css?v=20261206-1718">
-<script>window.PG_API="https://script.google.com/macros/s/AKfycbyGkLvSxnbKtbPn5tLGc91GGkeHA7J9jmO8tARI9xXAlO6z2j_XJ67kn9pCjvv8NM9WeQ/exec";window.PG_BUILD="20261206-1718"</script>
+<link rel="stylesheet" href="app.css?v=20261206-1832">
+<script>window.PG_API="https://script.google.com/macros/s/AKfycbyGkLvSxnbKtbPn5tLGc91GGkeHA7J9jmO8tARI9xXAlO6z2j_XJ67kn9pCjvv8NM9WeQ/exec";window.PG_BUILD="20261206-1832"</script>
 </head>
 <body>
 <div class="app" id="app">
@@ -43,7 +43,8 @@
     </section>
     <section class="scr" id="s-add">
       <form class="fm" id="addForm" autocomplete="off" novalidate>
-        <h2 style="margin-top:6px">参拝を記録する</h2>
+        <div class="ovh" id="aEditH" hidden><button type="button" class="ib" id="aCancel" aria-label="やめる"><span class="ti ti-chevron-left"></span></button><div class="ovt">参拝を編集</div></div>
+        <h2 style="margin-top:6px" id="aHead">参拝を記録する</h2>
         <label for="aQ">寺社</label>
         <div id="aFind">
           <div class="srch"><input id="aQ" type="search" placeholder="名前・読み、または Google マップの URL" enterkeyhint="search" aria-label="寺社を検索"><button type="button" class="btn" id="aGo"><span class="ti ti-search"></span> 検索</button></div>
@@ -65,12 +66,22 @@
         <p class="note">その日の天気は、保存すると自動で添えます。写真は縮めてから送ります（1枚 0.5MB ほど）。</p>
         <div class="err" id="aErr" role="alert"></div>
         <button class="btn pri" id="aSave" style="width:100%;margin-top:6px">保存する</button>
+        <button type="button" class="btn dng" id="aDel" style="width:100%;margin-top:8px" hidden><span class="ti ti-trash"></span> この参拝を消す</button>
       </form>
     </section>
     <section class="scr" id="s-book">
-      <h2 style="margin-top:6px">御朱印帳 <small id="bkCount"></small></h2>
-      <div class="shelf" id="shelf"></div>
-      <p class="note">御朱印帳を押すと、名前やページ数を直せます。めくって見る画面は、記録の画面と一緒に作ります。</p>
+      <div id="shelfView">
+        <h2 style="margin-top:6px">御朱印帳 <small id="bkCount"></small></h2>
+        <div class="shelf" id="shelf"></div>
+      </div>
+      <div id="openView" hidden>
+        <div style="display:flex;align-items:center;gap:6px;margin:0 -10px 4px -10px"><button class="ib" id="bkBack" aria-label="本棚に戻る"><span class="ti ti-chevron-left"></span></button><div style="flex:1;min-width:0"><div style="font-family:var(--tf);font-size:18px" id="bkTitle"></div><div style="font-size:12px;color:var(--mute)" id="bkSub"></div></div><button class="ib" id="bkEdit" aria-label="この御朱印帳を編集"><span class="ti ti-pencil"></span></button></div>
+        <div class="bookwrap" id="bookwrap" tabindex="0" aria-label="御朱印帳のページ。左右の矢印キーでめくれます"><div class="book rtl spread" id="book"><div class="pgx hS" id="hS"></div><div class="pgx hL" id="hL"></div><div class="leaf" id="leaf"><div class="face front"><div class="fi" id="lfF"></div><div class="shade" id="lfS"></div></div><div class="face back"><div class="fi" id="lfB"></div><div class="shade2" id="lfS2"></div></div></div><div class="spine"></div></div></div>
+        <div class="pn" id="pn"></div>
+        <div class="nav2"><button class="btn" id="pgL"></button><button class="btn" id="pgR"></button></div>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap"><button class="dirb" id="modeT"></button><button class="dirb" id="dirT"></button><button class="dirb" id="bkSort"><span class="ti ti-arrows-sort"></span> 並べ替え</button></div>
+        <p class="note" style="text-align:center;margin-top:6px">ページの端をつまんで横に引くか、ボタンでめくれます。御朱印を押すと詳細が開きます。</p>
+      </div>
     </section>
     <section class="scr" id="s-stat"><div class="later" id="laterStat"></div></section>
   </main>
@@ -94,10 +105,14 @@
       <div class="chips" id="bfCol"></div>
       <div class="err" id="bfErr" role="alert"></div>
       <button class="btn pri" id="bfSave" style="width:100%;margin-top:12px">保存する</button>
+      <button type="button" class="btn dng" id="bfDel" style="width:100%;margin-top:8px"><span class="ti ti-trash"></span> この御朱印帳を消す</button>
     </form>
   </div></div>
 
   <div class="ov" id="ovShrine"><div class="ovin" id="shrineBody"></div></div>
+  <div class="ov" id="ovG"><div class="ovin" id="gBody"></div></div>
+  <div class="ov" id="ovEdit"><div class="ovin" id="editBody"></div></div>
+  <div class="ov" id="ovSort"><div class="ovin" id="sortBody"></div></div>
   <div class="ov" id="ovWish"><div class="ovin" id="wishBody"></div></div>
   <div class="ov" id="ovSet"><div class="ovin">
     <div class="ovh"><button class="ib" id="setBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">設定</div></div>
@@ -118,6 +133,9 @@
       <p class="note">変えると、この端末も含めてすべての端末がログアウトし、新しい合言葉の入れ直しになります。</p>
     </form>
     <button class="btn dng" id="meOut" style="width:100%;margin-top:10px"><span class="ti ti-logout"></span> この端末からログアウト</button>
+    <h2>ごみ箱 <small id="trCount"></small></h2>
+    <div id="trList"></div>
+    <p class="note" style="margin-top:4px">消した御朱印・参拝・御朱印帳・寺社は、30日のあいだここから元に戻せます。30日を過ぎると写真ごと消えます。</p>
     <h2>このアプリについて</h2>
     <p style="font-size:14px;margin:0">記録と写真は、あなたの Google ドライブの「Peregrina」フォルダに保存します。</p>
     <p class="note" id="verInfo"></p>
@@ -135,8 +153,9 @@
     <p class="note" id="keyIos" hidden>iPhone・iPad は、Safari の「共有」→「ホーム画面に追加」で作ったアプリのほうで合言葉を入れてください（Safari とホーム画面のアプリは保存場所が別です）。</p>
   </div></div>
 </div>
+<div class="phv" id="phv" role="dialog" aria-label="写真"><img id="phvImg" alt=""><button type="button" class="ib" id="phvX" aria-label="閉じる"><span class="ti ti-x"></span></button><div id="phvMsg"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <div class="askbg" id="askBg"><div class="asksh" role="alertdialog" aria-modal="true" aria-labelledby="askMsg"><p id="askMsg"></p><button type="button" class="btn pri" id="askOk" style="background:#C8402F;border-color:#C8402F;color:#fff"></button><button type="button" class="btn" id="askNo">やめる</button></div></div>
-<script src="app.js?v=20261206-1718"></script>
+<script src="app.js?v=20261206-1832"></script>
 </body>
 </html>
