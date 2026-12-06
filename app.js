@@ -73,6 +73,8 @@ const sdate = s => { if (!s) return ''; const [y, m, d] = s.split('-').map(Numbe
 /* ---- 画面の切り替え ---- */
 const scr = ['home', 'map', 'add', 'book', 'stat'];
 function go(n) {
+  // 地図のタブから離れたら、寺社の検索を消す（寺社のページを開いて戻ったときは残す）
+  if (n !== 'map' && $('s-map').classList.contains('on') && typeof clearSearch === 'function') clearSearch();
   scr.forEach(k => $('s-' + k).classList.toggle('on', k === n));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.go === n));
   window.scrollTo(0, 0);
@@ -180,6 +182,7 @@ document.addEventListener('click', e => { const r = e.target.closest('[data-sh]'
 
 // 検索
 let SR = { items: [], hp: '', link: '' }, srSeq = 0;
+function clearSearch() { srSeq++; SR = { items: [], hp: '', link: '' }; $('mRes').innerHTML = ''; $('mQ').value = ''; }
 $('mForm').addEventListener('submit', async e => {
   e.preventDefault();
   const q = $('mQ').value.trim(), box = $('mRes');
