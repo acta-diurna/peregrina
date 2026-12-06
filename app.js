@@ -108,9 +108,9 @@ function renderHome() {
   $('hFigs').innerHTML = [[yg, '今年の御朱印'], [yp, '今年の都道府県'], [gs, '御朱印 累計']].map(f => `<div class="fig3"><b>${f[0]}</b><span>${f[1]}</span></div>`).join('');
   const books = D ? D.books.length : 0;
   const recent = allG().slice(0, 8);
-  $('homeBody').innerHTML = (recent.length
+  $('homeBody').innerHTML = pendHtml() + (recent.length
     ? `<h2>最近の御朱印 <small>${gs}体</small></h2><div class="strip">${recent.map(o => `<div>${paper(o.v, o.g)}<div class="cap">${esc((shById(o.v.s) || {}).n || '')}<br>${sdate(o.v.d)}</div></div>`).join('')}</div>`
-    : (D && D.visits.length ? '' : `<div class="empty-home"><b>ようこそ、Peregrina へ</b>まだ御朱印の記録はありません。下の ＋ から記録できます。${books ? '' : '先に御朱印帳のタブで御朱印帳を作っておくと便利です。'}</div>`))
+    : (D && D.visits.length || QUEUE.length ? '' : `<div class="empty-home"><b>ようこそ、Peregrina へ</b>まだ御朱印の記録はありません。下の ＋ から記録できます。${books ? '' : '先に御朱印帳のタブで御朱印帳を作っておくと便利です。'}</div>`))
     + wishHome();
   fillPhotos($('homeBody'));
 }
@@ -708,7 +708,8 @@ document.addEventListener('click', e => {
 
 /* ---- 御朱印の紙・記録の一覧 ---- */
 const allG = () => (D ? D.visits : []).slice().sort((a, b) => (b.d > a.d ? 1 : b.d < a.d ? -1 : (b.created || 0) - (a.created || 0))).flatMap(v => (v.g || []).map(g => ({ v, g })));
-const usedPages = bid => { const s = new Set(); (D ? D.visits : []).forEach(v => (v.g || []).forEach(g => { if (g.b === bid) s.add(g.p); })); return s; };
+var QUEUE = [];   // 圏外でためた記録（下の「圏外のとき」）
+const usedPages = bid => { const s = new Set(); (D ? D.visits : []).forEach(v => (v.g || []).forEach(g => { if (g.b === bid) s.add(g.p); })); QUEUE.forEach(q => q.g.forEach(g => { if (g.b === bid) s.add(g.p); })); return s; };
 const bookById = id => (D ? D.books : []).find(b => b.id === id);
 const dmain = d => D && D.prefs && D.prefs.df === 's' ? sdate(d) : wdate(d);
 const kdate = s => { const [y, m, d] = s.split('-').map(Number), r = rw(y); return '令和' + (r === 1 ? '元' : kn(r)) + '年' + kn(m) + '月' + kn(d) + '日'; };
@@ -1268,6 +1269,15 @@ $('addForm').addEventListener('submit', async e => {
   }
   const btn = $('aSave'), items = AF.ph.concat(...AF.rows.map(r => (r.img ? [r.img] : []).concat(r.ex)));
   btn.disabled = true;
+  // 電波がないとき（新しい記録だけ）：この端末にためて、つながったら送る
+  const keep = async () => {
+    btn.textContent = 'この端末にためています…';
+    try { await enqueue(AF.pick.id ? null : shrine, { d, t: $('aTime').value, m: $('aMemo').value.trim() }); }
+    catch (x) { err('この端末にためられませんでした（' + msgOf(x) + '）'); return; }
+    resetAdd(); renderAll(); renderPend(); go('home');
+    toast('電波がないので、この端末にためました。つながったら自動で送ります');
+  };
+  if (!AF.edit && navigator.onLine === false) { try { await keep(); } finally { btn.disabled = false; btn.textContent = '保存する'; } return; }
   try {
     if (shrine) { btn.textContent = '寺社を保存しています…'; const r = await call('saveShrine', shrine); D = r.data; AF.pick = { id: r.shrine.id }; }
     let n = 0;
@@ -1287,7 +1297,10 @@ $('addForm').addEventListener('submit', async e => {
     (r.full || []).forEach(nm => ms.push(nm + ' 満帳'));
     resetAdd(); renderAll(); go('home');
     toast('記録しました' + (r.visit.w ? '（' + r.visit.w + '）' : '') + (ms.length ? '。' + ms.join('・') + '、おめでとうございます' : ''));
-  } catch (x) { if (x.message !== 'AUTH') err(msgOf(x) + '（入れた内容はそのまま残っています。もう一度「保存する」を押せます）'); }
+    if (QUEUE.length) flushQueue();
+  } catch (x) {
+    if (x.message === 'OFFLINE' && !AF.edit) { await keep(); return; }
+    if (x.message !== 'AUTH') err(msgOf(x) + '（入れた内容はそのまま残っています。もう一度「保存する」を押せます）'); }
   finally { btn.disabled = false; btn.textContent = '保存する'; }
 });
 
@@ -1642,7 +1655,7 @@ async function endWel(msg, bookId) {
 }
 
 /* ---- 設定 ---- */
-$('gear').onclick = () => { renderSkins(); $('ovSet').classList.add('on'); $('ovSet').scrollTop = 0; loadDevs(); renderTrash(); $('verInfo').textContent = '画面の版：' + (BUILD || '手元'); };
+$('gear').onclick = () => { renderSkins(); $('ovSet').classList.add('on'); $('ovSet').scrollTop = 0; loadDevs(); renderTrash(); renderPrefsUI(); loadBks(); renderPend(); $('zipBox').innerHTML = ''; zipBlob = null; $('verInfo').textContent = '画面の版：' + (BUILD || '手元'); };
 $('setBack').onclick = () => { $('ovSet').classList.remove('on'); clearQr(); };
 const ago = t => { const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? '今日' : d === 1 ? 'きのう' : d + '日前'; };
 const devIcon = n => /iPhone|Android/.test(n) ? 'device-mobile' : /iPad/.test(n) ? 'device-ipad' : 'device-desktop';
@@ -1695,6 +1708,242 @@ $('pwForm').addEventListener('submit', e => {
   });
 });
 
+/* ---- 設定：表示と記録 ---- */
+function savePref(k, v) {
+  if (D) { D.prefs = D.prefs || {}; D.prefs[k] = v; cache(); }
+  call('savePrefs', { [k]: v }).then(r => { if (D) { D.prefs = r.prefs; cache(); } }).catch(e => { if (e.message !== 'AUTH') toast(msgOf(e)); });
+}
+function renderPrefsUI() {
+  const P = D && D.prefs || {};
+  const on = (id, attr, val) => $(id).querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset[attr] === String(val)); b.setAttribute('aria-pressed', b.dataset[attr] === String(val)); });
+  on('stDate', 'df', P.df === 's' ? 's' : 'w'); on('stDir', 'sd', bk.rtl ? 1 : 0); on('stSpread', 'ss', bk.spread ? 1 : 0);
+  $('stDateEx').textContent = '例：' + dboth(today());
+  $('stFee').value = P.fee != null && P.fee !== '' ? P.fee : 500;
+  const B = D ? D.books : [], cur = defBook();
+  $('stBook').innerHTML = B.length ? B.filter(b => b.st !== '満帳' || b.id === cur).map(b => `<option value="${esc(b.id)}"${b.id === cur ? ' selected' : ''}>${esc(b.n)}</option>`).join('') : '<option value="">（まだありません）</option>';
+  $('stBook').disabled = !B.length;
+}
+$('ovSet').addEventListener('click', e => {
+  const t = e.target.closest('[data-df],[data-sd],[data-ss]'); if (!t) return;
+  if (t.dataset.df) { savePref('df', t.dataset.df); renderAll(); }
+  if (t.dataset.sd) { bk.rtl = t.dataset.sd === '1'; bkPref('rtl', bk.rtl ? '1' : '0'); if (!$('openView').hidden) bookIdle(); }
+  if (t.dataset.ss) { const s = t.dataset.ss === '1'; if (s !== bk.spread) { const a = first(bk.cur); bk.spread = s; bk.cur = s ? Math.floor(a / 2) : a; bkPref('spread', s ? '1' : '0'); if (!$('openView').hidden) bookIdle(); } }
+  renderPrefsUI();
+});
+$('stFee').addEventListener('change', e => {
+  const n = Math.round(+e.target.value);
+  if (!(n >= 0 && n <= 999999) || e.target.value === '') { toast('初穂料は 0〜999999 円で入れてください'); renderPrefsUI(); return; }
+  savePref('fee', String(n)); toast('初穂料の初期値を ' + n + ' 円にしました');
+});
+$('stBook').addEventListener('change', e => { if (e.target.value) { savePref('book', e.target.value); toast('記録するときは「' + ((bookById(e.target.value) || {}).n || '') + '」から選びます'); } });
+
+/* ---- 控え（バックアップ） ---- */
+const hhmm = t => { const d = new Date(t); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
+function renderBks(list) {
+  $('bkList').innerHTML = list.length ? list.map(b => `<div class="setrow"><div>${sdate(b.d)} の控え${b.pre ? '（戻す前）' : ''}<small>参拝 ${b.nv}件・御朱印 ${b.ng}体・${hhmm(b.at)}に作成</small></div><button type="button" class="dirb" data-bkr="${esc(b.id)}" data-bkd="${esc(sdate(b.d))}">この時点に戻す</button></div>`).join('')
+    : '<p style="font-size:14px;color:var(--mute);margin:0">まだ控えはありません（記録があれば、次にアプリを開いたときに作ります）。</p>';
+}
+async function loadBks() {
+  try { renderBks((await call('backups')).list); } catch (e) { if (e.message !== 'AUTH') $('bkList').innerHTML = `<p class="note" style="margin:0">${esc(msgOf(e))}</p>`; }
+}
+$('bkList').addEventListener('click', e => {
+  const b = e.target.closest('[data-bkr]'); if (!b) return;
+  ask(b.dataset.bkd + ' の控えに戻します。それより後の記録は消えます（今の記録も控えに入れておくので、あとで取り消せます）。', '戻す', async () => {
+    b.disabled = true; b.textContent = '戻しています…';
+    try {
+      const r = await call('restoreBackup', b.dataset.bkr);
+      D = r.data; cache(); renderAll(); renderBks(r.list); renderTrash(); renderPrefsUI();
+      toast(b.dataset.bkd + ' の控えに戻しました' + (r.photos ? '。写真 ' + Math.ceil(r.photos / 2) + '枚をドライブのゴミ箱から戻しました' : ''));
+    } catch (x) { if (x.message !== 'AUTH') toast(msgOf(x)); b.disabled = false; b.textContent = 'この時点に戻す'; }
+  });
+});
+$('bkNow').onclick = async () => {
+  const b = $('bkNow'); b.disabled = true;
+  try { renderBks((await call('backupNow')).list); toast('控えを作りました'); } catch (e) { if (e.message !== 'AUTH') toast(msgOf(e)); } finally { b.disabled = false; }
+};
+
+/* ---- 書き出し：CSV と ZIP ---- */
+const fileSafe = s => String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 40) || '無題';
+const byDate = (a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : (a.created || 0) - (b.created || 0));
+function csvText(vs) {
+  const rows = [['参拝日', '時刻', '寺社', '読み', '種類', '都道府県', '住所', '天気', '参拝のメモ', '御朱印帳', 'ページ', '初穂料', 'お気に入り', '御朱印のメモ']];
+  vs.slice().sort(byDate).forEach(v => {
+    const s = shById(v.s) || {};
+    ((v.g || []).length ? v.g : [null]).forEach(g => rows.push([v.d, v.t || '', s.n || '', s.yo || '', kindLb(s.k), s.p || '', s.a || '', v.w || '', v.m || '',
+      g ? (bookById(g.b) || {}).n || '' : '', g ? g.p : '', g ? g.fee : '', g && g.fav ? '★' : '', g ? g.m || '' : '']));
+  });
+  return '﻿' + rows.map(r => r.map(c => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+}
+// ファイルを渡す：iPhone・iPad は共有シート（「"ファイル"に保存」など）、ほかはダウンロード
+async function saveFile(blob, name) {
+  const f = new File([blob], name, { type: blob.type });
+  if (isIOS && navigator.canShare && navigator.canShare({ files: [f] })) {
+    try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+const stamp = () => today().replace(/-/g, '');
+$('csvBtn').onclick = () => {
+  const vs = D ? D.visits : [];
+  if (!vs.length) { toast('まだ記録がありません'); return; }
+  saveFile(new Blob([csvText(vs)], { type: 'text/csv' }), 'Peregrina-記録-' + stamp() + '.csv');
+};
+// ZIP（圧縮しない形。JPEG はもう縮んでいるので）
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC_T[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function makeZip(files) {
+  const enc = new TextEncoder(), parts = [], cen = [], dt = new Date();
+  const tm = (dt.getHours() << 11) | (dt.getMinutes() << 5) | (dt.getSeconds() >> 1), dd = ((dt.getFullYear() - 1980) << 9) | ((dt.getMonth() + 1) << 5) | dt.getDate();
+  let off = 0;
+  for (const f of files) {
+    const nm = enc.encode(f.name), crc = crc32(f.data), n = f.data.length;
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(10, tm, true); h.setUint16(12, dd, true);
+    h.setUint32(14, crc, true); h.setUint32(18, n, true); h.setUint32(22, n, true); h.setUint16(26, nm.length, true);
+    parts.push(h.buffer, nm, f.data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(12, tm, true); c.setUint16(14, dd, true);
+    c.setUint32(16, crc, true); c.setUint32(20, n, true); c.setUint32(24, n, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+    cen.push(c.buffer, nm);
+    off += 30 + nm.length + n;
+  }
+  const cs = cen.reduce((a, b) => a + b.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, e.buffer], { type: 'application/zip' });
+}
+// その参拝たちの写真（標準の画質）に、ZIP の中での名前を付ける
+function zipPhotos(vs) {
+  const out = [], used = {};
+  const add = (x, base) => { if (!x || !x.f) return; let nm = base, k = 2; while (used[nm]) nm = base + '-' + k++; used[nm] = 1; out.push({ id: x.f, name: nm + '.jpg' }); };
+  vs.slice().sort(byDate).forEach(v => {
+    const b = '写真/' + String(v.d).slice(0, 4) + '/' + v.d + '_' + fileSafe((shById(v.s) || {}).n);
+    (v.g || []).forEach((g, i) => { add(g.img, b + '_御朱印' + (i + 1)); (g.ex || []).forEach((x, j) => add(x, b + '_御朱印' + (i + 1) + '_追加' + (j + 1))); });
+    (v.ph || []).forEach((x, i) => add(x, b + '_境内' + (i + 1)));
+  });
+  return out;
+}
+const ZIP_ALL_MAX = 150;   // 写真がこれより多いときは年ごとだけ
+let zipBlob = null;
+$('zipBtn').onclick = () => {
+  const vs = D ? D.visits : [];
+  if (!vs.length) { toast('まだ記録がありません'); return; }
+  if ($('zipBox').innerHTML && !zipBusy) { $('zipBox').innerHTML = ''; zipBlob = null; return; }
+  const ys = [...new Set(vs.map(v => String(v.d).slice(0, 4)))].sort().reverse(), all = zipPhotos(vs).length;
+  $('zipBox').innerHTML = `<div class="miss" style="border-style:solid;margin-top:8px"><div style="font-size:14px;margin-bottom:8px">どの記録を ZIP にしますか？</div><div class="chips">`
+    + (all <= ZIP_ALL_MAX ? `<button type="button" class="chip" data-zy="all">全部（写真 ${all}枚）</button>` : '')
+    + ys.map(y => `<button type="button" class="chip" data-zy="${y}">${y}年（写真 ${zipPhotos(vs.filter(v => String(v.d).startsWith(y))).length}枚）</button>`).join('')
+    + `</div>${all > ZIP_ALL_MAX ? '<p class="note" style="margin:6px 0 0">写真が多いので、年ごとに分けて作ります。</p>' : ''}<div id="zipMsg" class="note" style="margin:6px 0 0"></div></div>`;
+};
+let zipBusy = false;
+$('zipBox').addEventListener('click', async e => {
+  const sv = e.target.closest('#zipSave'); if (sv && zipBlob) { saveFile(zipBlob.blob, zipBlob.name); return; }
+  const c = e.target.closest('[data-zy]'); if (!c || zipBusy) return;
+  const y = c.dataset.zy, vs = (D ? D.visits : []).filter(v => y === 'all' || String(v.d).startsWith(y)), list = zipPhotos(vs);
+  zipBusy = true; zipBlob = null; $('zipBox').querySelectorAll('[data-zy]').forEach(b => b.disabled = true);
+  const msg = t => { const m = $('zipMsg'); if (m) m.innerHTML = t; };
+  try {
+    const files = [], b64 = s => { const t = atob(String(s).replace(/^data:[^,]*,/, '')), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; };
+    const enc = new TextEncoder();
+    files.push({ name: '記録.csv', data: enc.encode(csvText(vs)) });
+    files.push({ name: 'data.json', data: enc.encode(JSON.stringify(D)) });
+    const got = {};
+    for (const x of list) { const v = await PC.get(x.id); if (v) got[x.id] = v; }
+    const need = list.map(x => x.id).filter(id => !got[id]);
+    for (let i = 0; i < need.length; i += 6) {
+      msg('写真を読み込んでいます… ' + Math.min(list.length, list.length - need.length + i + 6) + ' / ' + list.length);
+      Object.assign(got, await call('photos', need.slice(i, i + 6)));
+    }
+    let miss = 0;
+    list.forEach(x => { if (got[x.id]) files.push({ name: x.name, data: b64(got[x.id]) }); else miss++; });
+    msg('ZIP を作っています…');
+    await new Promise(r => setTimeout(r, 30));
+    const blob = makeZip(files), name = 'Peregrina-' + (y === 'all' ? '全部' : y + '年') + '-' + stamp() + '.zip';
+    zipBlob = { blob, name };
+    msg(`できました（${(blob.size / 1048576).toFixed(1)}MB${miss ? '。読めなかった写真 ' + miss + '枚' : ''}）<br><button type="button" class="btn pri" id="zipSave" style="width:100%;margin-top:8px"><span class="ti ti-download"></span> ${esc(name)} を保存</button>`);
+  } catch (x) { if (x.message !== 'AUTH') msg(esc(msgOf(x))); }
+  finally { zipBusy = false; $('zipBox').querySelectorAll('[data-zy]').forEach(b => b.disabled = false); }
+});
+
+/* ---- 圏外のとき：1件ずつの記録を端末にためて、つながったら送る ---- */
+// IndexedDB pg-queue。写真は送る形（標準の画質と小さい写真の data URL）にしてためる。送った写真は up に番号を入れ、やり直しで二重に送らない
+const QDB = (() => {
+  let p = null;
+  const db = () => p || (p = new Promise((ok, ng) => { const r = indexedDB.open('pg-queue', 1); r.onupgradeneeded = () => r.result.createObjectStore('q', { keyPath: 'qid' }); r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); }));
+  const run = (mode, f) => db().then(d => new Promise((ok, ng) => { const t = d.transaction('q', mode), r = f(t.objectStore('q')); t.oncomplete = () => ok(r && r.result); t.onerror = () => ng(t.error); }));
+  return { all: () => run('readonly', s => s.getAll()).then(x => x || []), put: e => run('readwrite', s => s.put(e)), del: id => run('readwrite', s => s.delete(id)) };
+})();
+const qReady = QDB.all().then(l => { QUEUE = l.sort((a, b) => a.at - b.at); renderHome(); renderPend(); }).catch(() => { });
+const qName = e => e.sh ? e.sh.n : (shById(e.s) || {}).n || '寺社';
+async function enqueue(shrine, v) {
+  const P = it => { if (it.up) return { up: it.up }; const m = makePhoto(it); return { full: m.full, thumb: m.thumb }; };
+  const e = { qid: 'q' + Date.now() + Math.random().toString(36).slice(2, 6), at: Date.now(), sh: shrine, s: shrine ? '' : AF.pick.id, d: v.d, t: v.t, m: v.m,
+    ph: AF.ph.map(P), g: AF.rows.map(x => ({ b: x.b, p: Math.round(+x.p), fee: Math.round(+x.fee) || 0, m: x.m || '', fav: !!x.fav, img: x.img ? P(x.img) : null, ex: x.ex.map(P) })), err: '' };
+  await QDB.put(e); QUEUE.push(e);
+}
+function renderPend() { const n = QUEUE.length; $('pendNote').textContent = n ? '（まだ送っていない記録：' + n + '件）' : ''; }
+function pendHtml() {
+  if (!QUEUE.length) return '';
+  const th = P => P ? (P.thumb ? `<img src="${P.thumb}" alt="">` : P.up ? `<img data-pid="${esc(P.up.t)}" alt="">` : '') : '';
+  return `<h2>まだ送っていない記録 <small>${QUEUE.length}件</small></h2>` + QUEUE.map(e => `<div class="row qrow"><div class="fth"><div class="paper${(e.g[0] && e.g[0].img) ? '' : ' nog'}">${th(e.g[0] && e.g[0].img) || '<span class="ti ti-building-community"></span>'}</div></div><div class="tx"><div class="t1">${esc(qName(e))} <span class="tag">未送信</span></div><div class="t2">${dmain(e.d)}・${e.g.length ? '御朱印 ' + e.g.length + '体' : '参拝のみ'}</div>${e.err ? `<div class="t2" style="color:var(--acc)">${esc(e.err)}</div><div style="margin-top:4px;display:flex;gap:8px"><button type="button" class="dirb" data-qre="${esc(e.qid)}">もう一度送る</button><button type="button" class="dirb" data-qx="${esc(e.qid)}">捨てる</button></div>` : ''}</div></div>`).join('')
+    + `<p class="note" style="margin:4px 0 0">${navigator.onLine === false ? '電波が戻ったら自動で送ります。' : '<button type="button" class="lnk" id="qGo" style="padding:0;min-height:32px">今すぐ送る</button>'}</p>`;
+}
+// 送れなかった記録のページが埋まっていたら、空いているページに動かす
+function fixQPages(e) {
+  const taken = {};
+  e.g.forEach(g => {
+    const bo = bookById(g.b); if (!bo) return;
+    const s = taken[g.b] || (taken[g.b] = usedPagesOf(g.b, e));
+    if (s.has(g.p)) { for (let p = 1; p <= bo.pages; p++) if (!s.has(p)) { g.p = p; break; } }
+    s.add(g.p);
+  });
+}
+const usedPagesOf = (bid, skip) => { const s = new Set(); (D ? D.visits : []).forEach(v => (v.g || []).forEach(g => { if (g.b === bid) s.add(g.p); })); QUEUE.forEach(q => { if (q !== skip) q.g.forEach(g => { if (g.b === bid) s.add(g.p); }); }); return s; };
+document.addEventListener('click', async e => {
+  if (e.target.closest('#qGo')) { flushQueue(true); return; }
+  const r = e.target.closest('[data-qre]');
+  if (r) { const q = QUEUE.find(x => x.qid === r.dataset.qre); if (q) { try { D = await call('getData'); cache(); } catch (x) { if (x.message !== 'AUTH') toast(msgOf(x)); return; } fixQPages(q); q.err = ''; await QDB.put(q); flushQueue(true); } return; }
+  const x = e.target.closest('[data-qx]');
+  if (x) ask('この送っていない記録を捨てます。写真も消え、元に戻せません。', '捨てる', async () => { await QDB.del(x.dataset.qx); QUEUE = QUEUE.filter(q => q.qid !== x.dataset.qx); renderHome(); renderPend(); });
+});
+let flushing = false;
+async function flushQueue(byHand) {
+  await qReady;
+  if (flushing || !TOK || !QUEUE.length) return;
+  flushing = true;
+  let sent = 0, gs = 0, off = false;
+  try {
+    for (const e of QUEUE.slice()) {
+      try {
+        if (!e.s) {
+          const ex = !e.sh.manual && savedOf(e.sh);
+          if (ex) e.s = ex.id; else { const r = await call('saveShrine', e.sh); D = r.data; e.s = r.shrine.id; }
+          await QDB.put(e);
+        }
+        const up = async P => {
+          if (!P) return null;
+          if (!P.up) { const r = await call('putPhoto', P.full, P.thumb); MEM[r.t] = P.thumb; PC.put(r.t, P.thumb); P.up = r; delete P.full; await QDB.put(e); }
+          return P.up;
+        };
+        const ph = []; for (const p of e.ph) ph.push(await up(p));
+        const g = [];
+        for (const x of e.g) { const img = await up(x.img), ex = []; for (const y of x.ex) ex.push(await up(y)); g.push({ id: '', b: x.b, p: x.p, fee: x.fee, m: x.m, fav: x.fav, img, ex }); }
+        const r = await call('saveVisit', { id: '', s: e.s, d: e.d, t: e.t, m: e.m, ph, g });
+        D = r.data; cache();
+        await QDB.del(e.qid); QUEUE = QUEUE.filter(q => q !== e); sent++; gs += e.g.length;
+      } catch (x) {
+        if (x.message === 'OFFLINE') { off = true; break; }
+        if (x.message === 'AUTH') break;
+        e.err = msgOf(x); await QDB.put(e);
+      }
+    }
+  } finally { flushing = false; renderAll(); renderPend(); }
+  if (sent) toast('ためていた記録を ' + sent + '件送りました' + (gs ? '（御朱印 ' + gs + '体）' : '') + (QUEUE.length ? '。送れなかった記録がホームにあります' : ''));
+  else if (byHand && off) toast(msgOf(new Error('OFFLINE')));
+}
+window.addEventListener('online', () => flushQueue());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && QUEUE.length && navigator.onLine !== false) flushQueue(); });
+
 /* ---- 起動 ---- */
 async function boot() {
   const c = LS.get('pg.data');
@@ -1703,7 +1952,10 @@ async function boot() {
     const r = await call('boot');
     D = r.data; ME = r.me; cache();
     if (D.prefs && D.prefs.skin && D.prefs.skin !== skin) applySkin(D.prefs.skin);
+    if (D.prefs && D.prefs.rtl) { bk.rtl = D.prefs.rtl === '1'; LS.set('pg.rtl', D.prefs.rtl); }
+    if (D.prefs && D.prefs.spread) { bk.spread = D.prefs.spread === '1'; LS.set('pg.spread', D.prefs.spread); }
     renderAll();
+    flushQueue();
     if (!D.prefs || !D.prefs.welcomed) openWel(1);
   } catch (e) {
     if (e.message === 'AUTH') return;

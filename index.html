@@ -15,8 +15,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Bodoni+Moda:ital,wght@1,500&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-<link rel="stylesheet" href="app.css?v=20261206-1932">
-<script>window.PG_API="https://script.google.com/macros/s/AKfycbyGkLvSxnbKtbPn5tLGc91GGkeHA7J9jmO8tARI9xXAlO6z2j_XJ67kn9pCjvv8NM9WeQ/exec";window.PG_BUILD="20261206-1932"</script>
+<link rel="stylesheet" href="app.css?v=20261206-2040">
+<script>window.PG_API="https://script.google.com/macros/s/AKfycbyGkLvSxnbKtbPn5tLGc91GGkeHA7J9jmO8tARI9xXAlO6z2j_XJ67kn9pCjvv8NM9WeQ/exec";window.PG_BUILD="20261206-2040"</script>
 </head>
 <body>
 <div class="app" id="app">
@@ -153,6 +153,12 @@
     <div class="ovh"><button class="ib" id="setBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">設定</div></div>
     <h2>見た目</h2>
     <div class="skins" id="skins"></div>
+    <h2>表示と記録</h2>
+    <div class="setrow"><div>日付の表示<small id="stDateEx"></small></div><div class="seg" id="stDate"><button type="button" data-df="w">和暦が先</button><button type="button" data-df="s">西暦が先</button></div></div>
+    <div class="setrow"><div>初穂料の初期値<small>新しい御朱印に最初から入る金額（円）</small></div><input id="stFee" type="number" min="0" max="999999" step="100" inputmode="numeric" aria-label="初穂料の初期値（円）" style="width:7em;font-size:16px"></div>
+    <div class="setrow"><div>記録するときの御朱印帳<small>使用中の帳から選べます</small></div><select id="stBook" aria-label="記録するときの御朱印帳" style="max-width:11em"></select></div>
+    <div class="setrow"><div>めくる向き</div><div class="seg" id="stDir"><button type="button" data-sd="1">右開き</button><button type="button" data-sd="0">左開き</button></div></div>
+    <div class="setrow"><div>御朱印帳の表示</div><div class="seg" id="stSpread"><button type="button" data-ss="1">見開き</button><button type="button" data-ss="0">1ページ</button></div></div>
     <h2>合言葉と端末</h2>
     <div id="devList"><p class="note" style="margin:0">読み込み中…</p></div>
     <div class="g2" style="margin-top:10px"><button class="btn" id="devLink" style="font-size:14px"><span class="ti ti-link"></span> ほかの端末用のリンク</button><button class="btn" id="devQr" style="font-size:14px"><span class="ti ti-qrcode"></span> QR で出す</button></div>
@@ -171,6 +177,18 @@
     <h2>ごみ箱 <small id="trCount"></small></h2>
     <div id="trList"></div>
     <p class="note" style="margin-top:4px">消した御朱印・参拝・御朱印帳・寺社は、30日のあいだここから元に戻せます。30日を過ぎると写真ごと消えます。</p>
+    <h2>控え（バックアップ）</h2>
+    <p style="font-size:14px;margin:0 0 6px">週に1回、アプリを開いたときに、記録の写しをドライブの「Peregrina/控え」に保存しています（8回分）。</p>
+    <div id="bkList"><p class="note" style="margin:0">読み込み中…</p></div>
+    <button class="btn" id="bkNow" style="width:100%;margin-top:8px"><span class="ti ti-device-floppy"></span> 今すぐ控えを作る</button>
+    <p class="note" style="margin-top:4px">控えに戻すと、そのあとの記録は消えます（戻す前の記録も控えに入れるので、戻したことは取り消せます）。写真は控えに入りませんが、ドライブのゴミ箱にあれば一緒に戻します。</p>
+    <h2>書き出し</h2>
+    <div class="g2"><button class="btn" id="csvBtn"><span class="ti ti-file-spreadsheet"></span> CSV（表）</button><button class="btn" id="zipBtn"><span class="ti ti-file-zip"></span> 写真ごと ZIP</button></div>
+    <div id="zipBox"></div>
+    <p class="note">CSV は記録の表だけ（写真なし。Excel や Numbers で開けます）。ZIP は記録と写真を丸ごと入れた、引っ越し・完全な控え用です。写真が多いときは年ごとに分けて作ります。</p>
+    <h2>圏外のとき</h2>
+    <p style="font-size:14px;margin:0">電波がなくても1件ずつの記録はできます。記録と写真はこの端末にためておき、つながったら自動で送ります。<span id="pendNote"></span></p>
+    <p class="note">見るほうは、前回読み込んだ内容で圏外でも見られます。直す・消す・まとめて登録・寺社の検索は、つながっているときに。</p>
     <h2>このアプリについて</h2>
     <p style="font-size:14px;margin:0">記録と写真は、あなたの Google ドライブの「Peregrina」フォルダに保存します。</p>
     <p class="note" id="verInfo"></p>
@@ -191,6 +209,6 @@
 <div class="phv" id="phv" role="dialog" aria-label="写真"><img id="phvImg" alt=""><button type="button" class="ib" id="phvX" aria-label="閉じる"><span class="ti ti-x"></span></button><div id="phvMsg"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <div class="askbg" id="askBg"><div class="asksh" role="alertdialog" aria-modal="true" aria-labelledby="askMsg"><p id="askMsg"></p><button type="button" class="btn pri" id="askOk" style="background:#C8402F;border-color:#C8402F;color:#fff"></button><button type="button" class="btn" id="askNo">やめる</button></div></div>
-<script src="app.js?v=20261206-1932"></script>
+<script src="app.js?v=20261206-2040"></script>
 </body>
 </html>
