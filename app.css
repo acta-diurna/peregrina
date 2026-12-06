@@ -292,3 +292,7 @@ html.iosf[data-skin^=d] .tabs{margin-bottom:calc(10px + max(env(safe-area-inset-
 .devrow .ti{color:var(--mute)}
 .ov.wel{z-index:50}
 .offline{font-size:12px;color:var(--mute);text-align:center;padding:4px 0 0}
+
+/* 寺社の検索 */
+.row.busy{opacity:.6;cursor:progress}
+.src a,.desc a{color:inherit}

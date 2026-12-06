@@ -80,7 +80,10 @@ function go(n) {
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 const cache = () => { if (D) LS.set('pg.data', JSON.stringify(D)); };
 
-function renderAll() { renderHome(); renderShelf(); }
+function renderAll() {
+  renderHome(); renderShelf(); renderMap();
+  if (curSh && $('ovShrine').classList.contains('on') && !shById(curSh)) $('ovShrine').classList.remove('on');
+}
 function renderHome() {
   const Y = new Date().getFullYear(), vs = (D && D.visits || []).filter(v => String(v.d).startsWith(Y));
   const gs = (D && D.visits || []).reduce((a, v) => a + (v.g || []).length, 0);
@@ -89,12 +92,21 @@ function renderHome() {
   $('hYear').textContent = vs.length;
   $('hFigs').innerHTML = [[yg, '今年の御朱印'], [0, '今年の都道府県'], [gs, '御朱印 累計']].map(f => `<div class="fig3"><b>${f[0]}</b><span>${f[1]}</span></div>`).join('');
   const books = D ? D.books.length : 0;
-  $('homeBody').innerHTML = `<div class="empty-home"><b>ようこそ、Peregrina へ</b>まだ御朱印の記録はありません。${books ? '御朱印帳は ' + books + ' 冊あります。' : '下の御朱印帳のタブから、御朱印帳を作れます。'}<br>御朱印の記録・地図・統計は、これから順に使えるようにします。</div>`;
+  $('homeBody').innerHTML = `<div class="empty-home"><b>ようこそ、Peregrina へ</b>まだ御朱印の記録はありません。${books ? '御朱印帳は ' + books + ' 冊あります。' : '下の御朱印帳のタブから、御朱印帳を作れます。'}<br>御朱印の記録・地図・統計は、これから順に使えるようにします。</div>`
+    + wishHome();
 }
 const later = (id, icon, title, text) => { $(id).innerHTML = `<span class="ti ti-${icon}"></span><b>${title}</b>${text}`; };
-later('laterMap', 'map-2', '地図', '行った寺社・行きたい寺社の地図は、記録の画面のあとに作ります。');
 later('laterAdd', 'plus', '記録する', '御朱印の記録（写真・寺社の検索・天気）は、次に作ります。');
 later('laterStat', 'chart-bar', '統計', '記録が入るようになってから作ります。');
+
+// ホームの「行きたい寺社」：時期が近いものを上に
+function wishHome() {
+  const wl = (D ? D.shrines : []).filter(s => s.wish).sort((a, b) => (soon(b.when) ? 1 : 0) - (soon(a.when) ? 1 : 0) || (b.created || 0) - (a.created || 0));
+  return `<h2>行きたい寺社 <small>${wl.length ? wl.length + '件' : ''}</small></h2>` + (wl.length
+    ? wl.slice(0, 3).map(wishRow).join('') + (wl.length > 3 ? '<button type="button" class="lnk" id="wishAll">すべて見る</button>' : '')
+    : '<p class="note" style="margin:0">地図の画面で寺社を検索して、行きたいに入れられます。</p>');
+}
+document.addEventListener('click', e => { if (e.target.closest('#wishAll')) { go('map'); $('mapChips').querySelector('[data-f=want]').click(); } });
 
 /* ---- 御朱印帳 ---- */
 const COLS = ['#28305A', '#7A2A2A', '#3E4A3A', '#1A1A1A', '#B08A3E', '#6B4E7A', '#C9C2B2'];
@@ -137,11 +149,198 @@ $('bookForm').addEventListener('submit', async e => {
   finally { btn.disabled = false; btn.textContent = '保存する'; }
 });
 
+/* ---- 寺社 ---- */
+const PREFS = ['北海道', '青森', '岩手', '宮城', '秋田', '山形', '福島', '茨城', '栃木', '群馬', '埼玉', '千葉', '東京', '神奈川', '新潟', '富山', '石川', '福井', '山梨', '長野', '岐阜', '静岡', '愛知', '三重', '滋賀', '京都', '大阪', '兵庫', '奈良', '和歌山', '鳥取', '島根', '岡山', '広島', '山口', '徳島', '香川', '愛媛', '高知', '福岡', '佐賀', '長崎', '熊本', '大分', '宮崎', '鹿児島', '沖縄'];
+const kindLb = k => k === '寺' ? 'お寺' : k || 'その他';
+const SH = () => D ? D.shrines : [];
+const shById = id => SH().find(s => s.id === id);
+const savedOf = it => SH().find(s => (it.osm && s.osm === it.osm) || (it.qid && s.qid === it.qid));
+const visitsOf = id => (D ? D.visits : []).filter(v => v.s === id);
+const placeLb = s => [s.p, s.a].filter(Boolean).join('・');
+// 時期がこの月か次の月なら「もうすぐ」
+const soon = m => { if (!m) return false; const n = new Date().getMonth() + 1; return m === n || m === n % 12 + 1; };
+// URL を確かめる：空なら ''、http(s) なら そのまま、「www.～」なら https:// を付ける、それ以外は null
+const okUrl = v => { v = String(v || '').trim(); if (!v) return ''; if (!/^https?:\/\//i.test(v) && /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(v)) v = 'https://' + v; return /^https?:\/\/[^\s]+\.[^\s]+$/i.test(v) ? v : null; };
+const prefOpts = v => `<option value="">わからない</option>` + PREFS.map(p => `<option${p === v ? ' selected' : ''}>${p}</option>`).join('');
+const monthOpts = v => `<option value="">決めない</option>` + Array.from({ length: 12 }, (_, k) => `<option value="${k + 1}"${+v === k + 1 ? ' selected' : ''}>${k + 1}月ごろ</option>`).join('');
+const infoHtml = s => { const r = [['正式名', s.on], ['宗派', s.sh], ['祭神', s.gs], ['創建', s.f]].filter(x => x[1]); return r.length ? `<dl class="info">${r.map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>` : ''; };
+const descHtml = s => s.d ? `<p class="desc">${esc(s.d)}</p><div class="src">説明：<a href="${esc(s.dsrc || 'https://ja.wikipedia.org/')}" target="_blank" rel="noopener">Wikipedia</a> より（CC BY-SA）</div>` : '';
+const wishRow = s => `<div class="row" data-sh="${esc(s.id)}"><span class="dot o"></span><div class="tx"><div class="t1">${esc(s.n)}</div><div class="t2">${esc(s.want || 'メモなし')}</div></div><div class="nb">${s.when ? `<span class="tag"${soon(s.when) ? '' : ' style="background:var(--surf);color:var(--mute)"'}>${s.when}月ごろ</span><br>` : ''}${esc(s.p || '')}</div></div>`;
+
+let mapF = 'all';
+function renderMap() {
+  const all = SH();
+  $('mCount').textContent = all.length ? all.length + '件' : '';
+  const list = all.filter(s => mapF === 'all' || (mapF === 'want' ? s.wish : visitsOf(s.id).length)).slice().sort((a, b) => (b.created || 0) - (a.created || 0));
+  $('mapList').innerHTML = list.map(s => { const n = visitsOf(s.id).length; return `<div class="row" data-sh="${esc(s.id)}"><span class="dot${n ? '' : ' o'}"></span><div class="tx"><div class="t1">${esc(s.n)}</div><div class="t2">${esc(kindLb(s.k))}${placeLb(s) ? '・' + esc(placeLb(s)) : ''}${s.wish && s.want ? '・' + esc(s.want) : ''}</div></div><div class="nb">${n ? n + '回' : ''}${s.wish ? (n ? '<br>' : '') + '行きたい' + (s.when ? '<br>' + s.when + '月ごろ' : '') : ''}</div></div>`; }).join('')
+    || `<p class="note" style="margin:0">${all.length ? 'ありません。' : 'まだありません。上で寺社を検索して、行きたいに入れたり保存したりできます。'}</p>`;
+}
+$('mapChips').addEventListener('click', e => { const c = e.target.closest('[data-f]'); if (!c) return; mapF = c.dataset.f; $('mapChips').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === c)); renderMap(); });
+document.addEventListener('click', e => { const r = e.target.closest('[data-sh]'); if (r && shById(r.dataset.sh)) openShrine(r.dataset.sh); });
+
+// 検索
+let SR = { items: [], hp: '', link: '' }, srSeq = 0;
+$('mForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('mQ').value.trim(), box = $('mRes');
+  if (!q) { box.innerHTML = ''; $('mQ').focus(); return; }
+  const seq = ++srSeq;
+  box.innerHTML = `<div class="miss" style="border-style:solid">${/^https?:/i.test(q) ? 'URL を読み込んでいます…' : '探しています…'}</div>`;
+  $('mQ').blur();
+  try {
+    const r = await call('searchShrines', q);
+    if (seq !== srSeq) return;
+    SR = { items: r.items || [], hp: r.hp || '', link: r.link || '' };
+    const via = r.via ? `<div class="src" style="margin-top:8px">${esc(r.via)}</div>` : '';
+    if (!SR.items.length) {
+      const man = /^https?:/i.test(q) ? '' : q;
+      box.innerHTML = via + `<div class="miss">${esc(r.msg || '「' + q + '」は見つかりませんでした。読みや別の呼び名でも試してください。')}<br><button type="button" class="lnk" data-manual="${esc(man)}">${man ? '「' + esc(man) + '」を手で入力する' : '手で入力する'}</button></div>`;
+      return;
+    }
+    box.innerHTML = via + `<div class="res">${SR.items.map((c, i) => { const sv = savedOf(c); return `<div class="row" data-ci="${i}"><div class="tx"><div class="t1">${esc(c.n)}</div><div class="t2">${esc(kindLb(c.k))}・${esc(placeLb(c) || c.desc || '場所不明')}</div></div>${sv ? (visitsOf(sv.id).length ? '<span class="tag">参拝済み</span>' : sv.wish ? '<span class="tag" style="background:var(--surf);color:var(--acc)">行きたい</span>' : '<span class="tag" style="background:var(--surf);color:var(--mute)">保存済み</span>') : ''}</div>`; }).join('')}</div>
+      <div class="src">寺社の情報：OpenStreetMap・Wikidata</div>`;
+  } catch (err) { if (err.message !== 'AUTH' && seq === srSeq) box.innerHTML = `<div class="miss">${esc(msgOf(err))}</div>`; }
+});
+$('mRes').addEventListener('click', async e => {
+  const m = e.target.closest('[data-manual]');
+  if (m) { openForm('manual', { n: m.dataset.manual, hp: SR.hp, refs: SR.link ? [SR.link] : [] }); return; }
+  const row = e.target.closest('[data-ci]'); if (!row || row.classList.contains('busy')) return;
+  const it = SR.items[+row.dataset.ci]; if (!it) return;
+  const sv = savedOf(it); if (sv) { openShrine(sv.id); return; }
+  row.classList.add('busy'); const t2 = row.querySelector('.t2'), old = t2.textContent; t2.textContent = 'くわしい情報を調べています…';
+  try {
+    const d = await call('shrineDetail', it);
+    if (SR.hp && !d.hp) d.hp = SR.hp;
+    openForm('new', d);
+  } catch (err) { if (err.message !== 'AUTH') toast(msgOf(err)); }
+  finally { row.classList.remove('busy'); t2.textContent = old; }
+});
+$('mManual').onclick = () => openForm('manual', { n: '' });
+
+// 寺社の入力（new：検索から、manual：手で入力、edit：保存した寺社を直す）
+let FM = null;
+function openForm(mode, s) {
+  FM = { mode, s: Object.assign({}, s) };
+  const x = FM.s, ed = mode === 'edit';
+  const head = ed ? '寺社を編集' : mode === 'manual' ? '寺社を手で入力' : '寺社を保存';
+  $('wishBody').innerHTML = `<div class="ovh"><button class="ib" id="fmBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">${head}</div></div>
+  <form class="fm" id="shForm" autocomplete="off" novalidate>
+  ${mode === 'new' ? '<div class="src" style="margin:0 0 4px">検索結果から自動で入れました（直せます）</div>' : ''}
+  <label for="fN">名前</label><input id="fN" value="${esc(x.n || '')}" maxlength="60" placeholder="寺社の名前">
+  <label for="fY">読み（なくても可）</label><input id="fY" value="${esc(x.yo || '')}" maxlength="80" placeholder="ひかわじんじゃ">
+  <div class="g2" style="margin-top:14px"><div><label for="fK" style="margin-top:0">種類</label><select id="fK">${['神社', '寺', 'その他'].map(k => `<option value="${k}"${k === (x.k || '神社') ? ' selected' : ''}>${kindLb(k)}</option>`).join('')}</select></div><div><label for="fP" style="margin-top:0">都道府県</label><select id="fP">${prefOpts(x.p)}</select></div></div>
+  <label for="fA">住所（市区町村から。なくても可）</label><input id="fA" value="${esc(x.a || '')}" maxlength="120">
+  ${infoHtml(x)}${descHtml(x)}
+  <label for="fU">ホームページ（なくても可）</label><input id="fU" type="url" inputmode="url" value="${esc(x.hp || '')}" placeholder="https://（公式サイトの URL）">
+  <div class="src">${mode === 'manual' ? '公式サイトがあれば貼っておくと、寺社のページから開けます。' : x.hp ? '公式サイトの URL です。違っていたら直してください。' : '公式サイトは見つかりませんでした。あれば貼ってください。'}</div>
+  ${(x.refs || []).length ? `<div class="src">参考のリンク：${x.refs.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, '').slice(0, 40))}</a>`).join('、')}</div>` : ''}
+  ${ed ? '' : `<h2 style="margin-top:20px">行きたい</h2>
+  <label for="fM" style="margin-top:0">理由・メモ（なくても可）</label><textarea id="fM" maxlength="300" placeholder="東国三社めぐり／限定御朱印が目当て"></textarea>
+  <label for="fT">行きたい時期（なくても可）</label><select id="fT">${monthOpts('')}</select>`}
+  <div class="err" id="fErr" role="alert"></div>
+  ${ed ? '<button class="btn pri" id="fSave" style="width:100%;margin-top:10px">保存する</button>'
+      : '<button class="btn pri" id="fSave" style="width:100%;margin-top:10px"><span class="ti ti-star"></span> 行きたいに入れる</button><button type="button" class="btn" id="fOnly" style="width:100%;margin-top:8px">保存だけする</button>'}
+  </form>`;
+  $('ovWish').classList.add('on'); $('ovWish').scrollTop = 0;
+  $('fmBack').onclick = () => $('ovWish').classList.remove('on');
+  $('shForm').onsubmit = e => { e.preventDefault(); saveForm(!ed); };
+  if ($('fOnly')) $('fOnly').onclick = () => saveForm(false);
+  if (mode === 'manual' && !x.n) setTimeout(() => $('fN').focus(), 60);
+}
+async function saveForm(wish) {
+  const x = FM.s, n = $('fN').value.trim(), hp = okUrl($('fU').value);
+  if (!n) { $('fErr').textContent = '寺社の名前を入れてください'; $('fN').focus(); return; }
+  if (hp === null) { $('fErr').textContent = 'ホームページの URL を確かめてください（https:// から）'; $('fU').focus(); return; }
+  const rec = Object.assign({}, x, { n, yo: $('fY').value.trim(), k: $('fK').value, p: $('fP').value, a: $('fA').value.trim(), hp, manual: FM.mode === 'manual' ? true : !!x.manual });
+  if (FM.mode !== 'edit') Object.assign(rec, { wish, want: wish ? $('fM').value.trim() : '', when: wish ? +$('fT').value || '' : '' });
+  const btns = ['fSave', 'fOnly'].map($).filter(Boolean); btns.forEach(b => b.disabled = true);
+  try {
+    const r = await call('saveShrine', rec);
+    D = r.data; cache(); renderAll();
+    $('ovWish').classList.remove('on');
+    if (FM.mode === 'edit') { openShrine(r.shrine.id); toast('保存しました'); }
+    else { $('mRes').innerHTML = ''; $('mQ').value = ''; toast(wish ? '行きたいに入れました' : '寺社を保存しました'); openShrine(r.shrine.id); }
+  } catch (err) { if (err.message !== 'AUTH') $('fErr').textContent = msgOf(err); }
+  finally { btns.forEach(b => b.disabled = false); }
+}
+
+// 行きたい（理由・時期）を直す
+function openWish(id) {
+  const s = shById(id); if (!s) return;
+  $('wishBody').innerHTML = `<div class="ovh"><button class="ib" id="wBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">${s.wish ? '行きたいを編集' : '行きたいに入れる'}</div></div>
+  <div style="font-family:var(--tf);font-size:22px;line-height:1.25;margin:6px 0 2px">${esc(s.n)}</div>
+  <form class="fm" id="wishForm" novalidate>
+  <label for="wM">理由・メモ（なくても可）</label><textarea id="wM" maxlength="300" placeholder="東国三社めぐり／限定御朱印が目当て">${esc(s.wish ? s.want || '' : '')}</textarea>
+  <label for="wT">行きたい時期（なくても可）</label><select id="wT">${monthOpts(s.wish ? s.when : '')}</select>
+  <p class="note" style="margin-top:6px">時期を入れると、その月と前の月にホームの「行きたい寺社」の上のほうに出ます。</p>
+  <div class="err" id="wErr" role="alert"></div>
+  <button class="btn pri" id="wSave" style="width:100%;margin-top:6px">${s.wish ? '保存する' : '行きたいに入れる'}</button>
+  ${s.wish ? '<button type="button" class="btn" id="wDel" style="width:100%;margin-top:8px">行きたいから外す</button>' : ''}
+  </form>`;
+  $('ovWish').classList.add('on'); $('ovWish').scrollTop = 0;
+  const close = () => $('ovWish').classList.remove('on');
+  const send = async (w, msg, btn) => {
+    btn.disabled = true;
+    try { const r = await call('setWish', id, w); D = r.data; cache(); renderAll(); close(); openShrine(id); toast(msg); }
+    catch (err) { if (err.message !== 'AUTH') $('wErr').textContent = msgOf(err); }
+    finally { btn.disabled = false; }
+  };
+  $('wBack').onclick = close;
+  $('wishForm').onsubmit = e => { e.preventDefault(); send({ want: $('wM').value.trim(), when: +$('wT').value || '' }, s.wish ? '保存しました' : '行きたいに入れました', $('wSave')); };
+  if ($('wDel')) $('wDel').onclick = () => send(null, '行きたいから外しました', $('wDel'));
+}
+
+// 寺社のページ
+function routeUrls(s) {
+  if (s.lat != null && s.lon != null) return { g: `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}`, a: `https://maps.apple.com/?daddr=${s.lat},${s.lon}&q=${encodeURIComponent(s.n)}` };
+  const q = encodeURIComponent(s.n + ' ' + (s.p || '') + (s.a || ''));
+  return { g: `https://www.google.com/maps/dir/?api=1&destination=${q}`, a: `https://maps.apple.com/?daddr=${q}` };
+}
+let curSh = null;
+function openShrine(id) {
+  const s = shById(id); if (!s) { $('ovShrine').classList.remove('on'); return; }
+  curSh = id;
+  const vs = visitsOf(id), ru = routeUrls(s);
+  $('shrineBody').innerHTML = `<div class="ovh"><button class="ib" id="shBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><span style="flex:1"></span><button type="button" class="dirb" id="shEdit"><span class="ti ti-pencil"></span> 寺社を編集</button></div>
+  <div style="font-family:var(--tf);font-size:26px;line-height:1.2;margin:4px 0 2px">${esc(s.n)}</div>
+  ${s.yo ? `<div style="font-size:12px;color:var(--mute);margin-bottom:6px">${esc(s.yo)}</div>` : ''}
+  <div style="margin:6px 0 4px"><span class="pill">${esc(kindLb(s.k))}</span>${placeLb(s) ? `<span class="pill">${esc(placeLb(s))}</span>` : ''}</div>
+  ${infoHtml(s)}${descHtml(s)}
+  ${s.manual ? '<div class="src">手で入力した寺社</div>' : ''}
+  <div class="kvs" style="margin:14px 0 10px"><a class="btn" href="${ru.g}" target="_blank" rel="noopener"><span class="ti ti-route"></span> Google マップで経路</a><a class="btn" href="${ru.a}" target="_blank" rel="noopener"><span class="ti ti-map-pin"></span> Apple マップで経路</a></div>
+  <div style="margin:0 0 14px">${s.hp ? `<a class="btn" href="${esc(s.hp)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:inherit"><span class="ti ti-world"></span> ホームページを開く <span class="ti ti-external-link"></span></a>` : ''}
+  <button type="button" class="lnk" id="hpT" style="margin-left:${s.hp ? '8px' : '0'}">${s.hp ? 'URL を変える' : 'ホームページの URL を登録'}</button>
+  <div id="hpBox" class="fm" hidden><div class="srch"><input id="hpIn" type="url" inputmode="url" value="${esc(s.hp || '')}" placeholder="https://（公式サイトの URL）" aria-label="ホームページの URL"><button type="button" class="btn pri" id="hpSave">保存</button></div>${s.hp ? '<button type="button" class="lnk" id="hpDel">URL を消す</button>' : ''}</div>
+  ${(s.refs || []).length ? `<div class="src">参考のリンク：${s.refs.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, '').slice(0, 40))}</a>`).join('、')}</div>` : ''}</div>
+  ${vs.length ? `<div class="pill" style="background:var(--acc);color:var(--on)">参拝 ${vs.length}回</div>` : ''}
+  ${s.wish ? `<div class="miss" style="border-style:solid;border-color:var(--acc)"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-weight:500;color:var(--acc)"><span class="ti ti-star"></span> 行きたい${s.when ? '・' + s.when + '月ごろ' : ''}</b><button type="button" class="lnk" id="wantT" style="padding:0;min-height:32px">編集</button></div><div style="color:var(--mute);margin-top:4px">${esc(s.want || 'メモなし')}</div></div>`
+    : `<button type="button" class="btn" id="wantT" style="margin-top:${vs.length ? '8px' : '0'}"><span class="ti ti-star"></span> ${vs.length ? 'また行きたいに入れる' : '行きたいに入れる'}</button>`}
+  ${s.before ? `<div class="src" style="margin-top:10px">行く前のメモ：${esc(s.before)}</div>` : ''}
+  <h2>この寺社での記録</h2>
+  <p style="color:var(--mute);font-size:14px">${vs.length ? '参拝 ' + vs.length + '回（記録の画面は次の段階で作ります）' : 'まだ参拝の記録はありません。'}</p>
+  ${vs.length ? '<p class="note">参拝の記録がある寺社は消せません。</p>' : '<button type="button" class="btn dng" id="shDel" style="width:100%;margin-top:18px"><span class="ti ti-trash"></span> この寺社を消す</button>'}`;
+  $('ovShrine').classList.add('on'); $('ovShrine').scrollTop = 0;
+  $('shBack').onclick = () => { $('ovShrine').classList.remove('on'); curSh = null; };
+  $('shEdit').onclick = () => openForm('edit', s);
+  $('wantT').onclick = () => openWish(id);
+  $('hpT').onclick = () => { $('hpBox').hidden = !$('hpBox').hidden; if (!$('hpBox').hidden) $('hpIn').focus(); };
+  const setHp = async (u, msg) => {
+    try { const r = await call('saveShrine', Object.assign({}, s, { hp: u })); D = r.data; cache(); renderAll(); openShrine(id); toast(msg); }
+    catch (err) { if (err.message !== 'AUTH') toast(msgOf(err)); }
+  };
+  $('hpSave').onclick = () => { const u = okUrl($('hpIn').value); if (u === null) { toast('URL を確かめてください（https:// から）'); $('hpIn').focus(); return; } setHp(u, u ? 'ホームページを登録しました' : 'URL を消しました'); };
+  if ($('hpDel')) $('hpDel').onclick = () => setHp('', 'URL を消しました');
+  if ($('shDel')) $('shDel').onclick = () => ask('「' + s.n + '」を消します。' + (s.wish ? '行きたいのメモも一緒に消えます。' : '') + '30日のあいだはごみ箱に残ります（戻す画面は御朱印帳の段階で作ります）。', '消す', async () => {
+    try { const r = await call('delShrine', id); D = r.data; cache(); renderAll(); $('ovShrine').classList.remove('on'); curSh = null; toast('ごみ箱に入れました'); }
+    catch (err) { if (err.message !== 'AUTH') toast(msgOf(err)); }
+  });
+}
+
 /* ---- 合言葉の画面 ---- */
 function showKey(msg) {
   $('keyErr').textContent = msg || '';
   $('keyIos').hidden = !isIOS || !!(matchMedia('(display-mode: standalone)').matches || navigator.standalone);
-  ['ovSet', 'ovBook', 'ovWel'].forEach(id => $(id).classList.remove('on'));
+  ['ovSet', 'ovBook', 'ovWel', 'ovShrine', 'ovWish'].forEach(id => $(id).classList.remove('on'));
   $('ovKey').classList.add('on'); window.scrollTo(0, 0);
   setTimeout(() => { try { $('keyIn').focus(); } catch (e) { } }, 60);
 }
