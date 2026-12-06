@@ -1,11 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="0" fill="#141A2E"/>
-  <rect x="150" y="96" width="212" height="320" rx="10" fill="#F3EEE2"/>
-  <circle cx="256" cy="262" r="74" fill="none" stroke="#B5322A" stroke-width="12" opacity=".9"/>
-  <g stroke="#1E1B18" stroke-linecap="round" fill="none">
-    <path d="M206 222 Q256 210 306 222" stroke-width="12"/>
-    <path d="M216 246 H296" stroke-width="9"/>
-    <path d="M228 222 V316 M284 222 V316" stroke-width="11"/>
+  <!-- Peregrina のアイコン：蛇腹の御朱印帳を金の線で（紺の地・朱の丸）。2026/12/6 B2「紺と金」に決定 -->
+  <rect width="512" height="512" fill="#141A2E"/>
+  <g fill="none" stroke="#D9B45A" stroke-width="12" stroke-linejoin="round">
+    <path d="M96 170 L176 142 L256 170 L336 142 L416 170 V370 L336 342 L256 370 L176 342 L96 370 Z"/>
+    <path d="M176 142 V342 M256 170 V370 M336 142 V342"/>
   </g>
-  <rect x="150" y="96" width="212" height="320" rx="10" fill="none" stroke="#D9B45A" stroke-width="6"/>
+  <circle cx="296" cy="262" r="26" fill="#C8402F"/>
 </svg>
