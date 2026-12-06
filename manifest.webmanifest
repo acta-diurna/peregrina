@@ -1,0 +1,16 @@
+{
+  "name": "Peregrina",
+  "short_name": "Peregrina",
+  "description": "御朱印と参拝の記録帳",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#141A2E",
+  "theme_color": "#141A2E",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

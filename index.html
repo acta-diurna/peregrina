@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ja" data-skin="b">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Peregrina</title>
+<meta name="theme-color" content="#141A2E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Peregrina">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Bodoni+Moda:ital,wght@1,500&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="app.css?v=20261206-1057">
+<script>window.PG_API="https://script.google.com/macros/s/AKfycbyGkLvSxnbKtbPn5tLGc91GGkeHA7J9jmO8tARI9xXAlO6z2j_XJ67kn9pCjvv8NM9WeQ/exec";window.PG_BUILD="20261206-1057"</script>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <h1 class="logo"><i></i><b style="font-weight:inherit">Peregrina</b></h1>
+    <div class="hdr"><button class="ib" id="gear" aria-label="設定"><span class="ti ti-settings"></span></button></div>
+  </header>
+  <main>
+    <section class="scr on" id="s-home">
+      <div class="notE">
+        <div class="hero"><div class="lb" id="hYearLb"></div><div><span class="big" id="hYear">0</span></div></div>
+        <div class="figs" id="hFigs"></div>
+      </div>
+      <div id="homeBody"></div>
+    </section>
+    <section class="scr" id="s-map"><div class="later" id="laterMap"></div></section>
+    <section class="scr" id="s-add"><div class="later" id="laterAdd"></div></section>
+    <section class="scr" id="s-book">
+      <h2 style="margin-top:6px">御朱印帳 <small id="bkCount"></small></h2>
+      <div class="shelf" id="shelf"></div>
+      <p class="note">御朱印帳を押すと、名前やページ数を直せます。めくって見る画面は、記録の画面と一緒に作ります。</p>
+    </section>
+    <section class="scr" id="s-stat"><div class="later" id="laterStat"></div></section>
+  </main>
+  <nav class="tabs" aria-label="画面">
+    <button class="tab on" data-go="home" aria-label="ホーム"><span class="ti ti-home"></span></button>
+    <button class="tab" data-go="map" aria-label="地図"><span class="ti ti-map-2"></span></button>
+    <button class="tab add" data-go="add" aria-label="記録する"><i class="ti ti-plus"></i></button>
+    <button class="tab" data-go="book" aria-label="御朱印帳"><span class="ti ti-book-2"></span></button>
+    <button class="tab" data-go="stat" aria-label="統計"><span class="ti ti-chart-bar"></span></button>
+  </nav>
+
+  <div class="ov" id="ovBook"><div class="ovin">
+    <div class="ovh"><button class="ib" id="bfBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt" id="bfHead">御朱印帳を編集</div></div>
+    <form class="fm" id="bookForm" autocomplete="off" novalidate>
+      <label for="bfName">名前</label>
+      <input id="bfName" placeholder="2026年度" maxlength="20">
+      <div class="chips" id="bfSug" style="margin-top:8px"></div>
+      <div class="g2" style="margin-top:14px"><div><label for="bfFrom" style="margin-top:0">受けた所（なくても可）</label><input id="bfFrom" placeholder="氷川神社" maxlength="40"></div><div><label for="bfDate" style="margin-top:0">受けた日</label><input id="bfDate" type="date"></div></div>
+      <div class="g2" style="margin-top:14px"><div><label for="bfPages" style="margin-top:0">ページ数</label><input id="bfPages" type="number" min="1" max="200" inputmode="numeric"></div><div><label for="bfSt" style="margin-top:0">状態</label><select id="bfSt"><option>使用中</option><option>満帳</option></select></div></div>
+      <label>表紙の色</label>
+      <div class="chips" id="bfCol"></div>
+      <div class="err" id="bfErr" role="alert"></div>
+      <button class="btn pri" id="bfSave" style="width:100%;margin-top:12px">保存する</button>
+    </form>
+  </div></div>
+
+  <div class="ov" id="ovSet"><div class="ovin">
+    <div class="ovh"><button class="ib" id="setBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">設定</div></div>
+    <h2>見た目</h2>
+    <div class="skins" id="skins"></div>
+    <h2>合言葉と端末</h2>
+    <div id="devList"><p class="note" style="margin:0">読み込み中…</p></div>
+    <div class="g2" style="margin-top:10px"><button class="btn" id="devLink" style="font-size:14px"><span class="ti ti-link"></span> ほかの端末用のリンク</button><button class="btn" id="devQr" style="font-size:14px"><span class="ti ti-qrcode"></span> QR で出す</button></div>
+    <div id="qrBox"></div>
+    <p class="note">リンクと QR は5分だけ使えます。開いた端末は合言葉を入れなくても使えるようになります。端末ごとにログアウトでき、なくした端末もここからログアウトすれば使えなくなります。</p>
+    <button class="btn" id="pwOpen" style="width:100%;margin-top:4px"><span class="ti ti-key"></span> 合言葉を変える</button>
+    <form class="fm" id="pwForm" hidden novalidate>
+      <label for="pwOld">今の合言葉</label><input id="pwOld" type="password" autocomplete="current-password">
+      <label for="pwNew">新しい合言葉（8文字以上）</label><input id="pwNew" type="password" autocomplete="new-password">
+      <label for="pwNew2">新しい合言葉（もう一度）</label><input id="pwNew2" type="password" autocomplete="new-password">
+      <div class="err" id="pwErr" role="alert"></div>
+      <button class="btn pri" style="width:100%;margin-top:12px">変える</button>
+      <p class="note">変えると、この端末も含めてすべての端末がログアウトし、新しい合言葉の入れ直しになります。</p>
+    </form>
+    <button class="btn dng" id="meOut" style="width:100%;margin-top:10px"><span class="ti ti-logout"></span> この端末からログアウト</button>
+    <h2>このアプリについて</h2>
+    <p style="font-size:14px;margin:0">記録と写真は、あなたの Google ドライブの「Peregrina」フォルダに保存します。</p>
+    <p class="note" id="verInfo"></p>
+  </div></div>
+
+  <div class="ov wel" id="ovWel"><div class="ovin" id="welBody" style="padding-left:22px;padding-right:22px"></div></div>
+  <div class="ov wel" id="ovKey"><div class="ovin" style="padding-left:22px;padding-right:22px">
+    <div class="wlogo">Peregrina</div><p class="wsub">御朱印と参拝の記録帳</p>
+    <form class="fm" id="keyForm" novalidate>
+      <label for="keyIn">合言葉</label><input id="keyIn" type="password" autocomplete="current-password" placeholder="合言葉を入れてください" enterkeyhint="go">
+      <div class="err" id="keyErr" role="alert"></div>
+      <button class="btn pri" id="keyGo" style="width:100%;margin-top:10px">はじめる</button>
+    </form>
+    <div class="miss" style="margin-top:20px;font-size:13px"><b style="font-weight:500">2台目からは</b><br>使っている端末の 設定 →「合言葉と端末」の「ほかの端末用のリンク」か「QR で出す」で開くと、合言葉を入れずに使えます。</div>
+    <p class="note" id="keyIos" hidden>iPhone・iPad は、Safari の「共有」→「ホーム画面に追加」で作ったアプリのほうで合言葉を入れてください（Safari とホーム画面のアプリは保存場所が別です）。</p>
+  </div></div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div class="askbg" id="askBg"><div class="asksh" role="alertdialog" aria-modal="true" aria-labelledby="askMsg"><p id="askMsg"></p><button type="button" class="btn pri" id="askOk" style="background:#C8402F;border-color:#C8402F;color:#fff"></button><button type="button" class="btn" id="askNo">やめる</button></div></div>
+<script src="app.js?v=20261206-1057"></script>
+</body>
+</html>
