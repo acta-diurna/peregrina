@@ -67,7 +67,10 @@ const KN = '〇一二三四五六七八九';
 const kn = n => n < 10 ? KN[n] : n === 10 ? '十' : n < 20 ? '十' + KN[n % 10] : KN[Math.floor(n / 10)] + '十' + (n % 10 ? KN[n % 10] : '');
 const today = () => { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
 const rw = y => y - 2018;
-const wdate = s => { if (!s) return ''; const [y, m, d] = s.split('-').map(Number); const r = rw(y); return '令和' + (r === 1 ? '元' : r) + '年' + m + '月' + d + '日'; };
+// 和暦：令和は 2019/5/1 から、平成は 1989/1/8 から（年だけのときはその年の終わりの元号）
+const era = (y, m, d) => { const n = y * 1e4 + (m || 12) * 100 + (d || 31); return n >= 20190501 ? ['令和', y - 2018] : n >= 19890108 ? ['平成', y - 1988] : ['昭和', y - 1925]; };
+const wyear = (y, m, d, k) => { const [e, n] = era(y, m, d); return e + (n === 1 ? '元' : k ? kn(n) : n) + '年'; };
+const wdate = s => { if (!s) return ''; const [y, m, d] = s.split('-').map(Number); return wyear(y, m, d) + m + '月' + d + '日'; };
 const sdate = s => { if (!s) return ''; const [y, m, d] = s.split('-').map(Number); return y + '.' + m + '.' + d; };
 
 /* ---- 画面の切り替え ---- */
@@ -200,7 +203,7 @@ function renderFindF() {
   const ps = [...new Set(V.map(v => (shById(v.s) || {}).p).filter(Boolean))].sort((a, b) => PREFS.indexOf(a) - PREFS.indexOf(b));
   const wa = D && D.prefs && D.prefs.df === 's';
   const sel = (f, lbl, opts) => `<select data-ff="${f}" aria-label="${lbl}"><option value="">${lbl}</option>${opts.map(o => `<option value="${esc(o[0])}"${String(FD[f]) === String(o[0]) ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
-  const yl = y => { const r = rw(+y), w = '令和' + (r === 1 ? '元' : r) + '年'; return r < 1 ? y + '年' : wa ? y + '年（' + w + '）' : w + '（' + y + '年）'; };
+  const yl = y => { const w = wyear(+y); return wa ? y + '年（' + w + '）' : w + '（' + y + '年）'; };
   $('fdF').innerHTML = sel('y', 'すべての年', ys.map(y => [y, yl(y)]))
     + sel('m', 'すべての月', Array.from({ length: 12 }, (_, i) => [i + 1, (i + 1) + '月']))
     + sel('p', 'すべての都道府県', ps.map(p => [p, p]))
@@ -744,7 +747,7 @@ const pLb = g => g.two ? g.p + '・' + (+g.p + 1) : String(g.p);
 const usedPages = bid => { const s = new Set(); (D ? D.visits : []).forEach(v => (v.g || []).forEach(g => { if (g.b === bid) gps(g).forEach(p => s.add(p)); })); QUEUE.forEach(q => q.g.forEach(g => { if (g.b === bid) gps(g).forEach(p => s.add(p)); })); return s; };
 const bookById = id => (D ? D.books : []).find(b => b.id === id);
 const dmain = d => D && D.prefs && D.prefs.df === 's' ? sdate(d) : wdate(d);
-const kdate = s => { const [y, m, d] = s.split('-').map(Number), r = rw(y); return '令和' + (r === 1 ? '元' : kn(r)) + '年' + kn(m) + '月' + kn(d) + '日'; };
+const kdate = s => { const [y, m, d] = s.split('-').map(Number); return wyear(y, m, d, true) + kn(m) + '月' + kn(d) + '日'; };
 const shortName = n => { const s = String(n || '').replace(/^.*\s/, '').replace(/（.*）/, ''); return s.length > 5 ? s.slice(-4) : s; };
 // 御朱印の紙。o：''（押すと詳細）・'big'（詳細の大きい画像）・'plain'（押しても何もしない）
 function paper(v, g, o) {
@@ -1144,7 +1147,13 @@ function nextPage(bid, skip) {
   for (let p = 1; p <= b.pages; p++) if (!used.has(p)) return p;
   return '';
 }
-function newRow() { const r = { b: defBook(), p: '', fee: D && D.prefs && D.prefs.fee ? +D.prefs.fee : 500, img: null, ex: [] }; r.p = nextPage(r.b, r); return r; }
+// auto：ページを自分で入れていない（データが変わったら、その時の空きページに入れ直す）
+function newRow() { const r = { b: defBook(), p: '', fee: D && D.prefs && D.prefs.fee ? +D.prefs.fee : 500, img: null, ex: [], auto: true }; r.p = nextPage(r.b, r); return r; }
+function refreshRows() {
+  if (!AF || AF.edit) return;
+  AF.rows.forEach(r => { if (!bookById(r.b)) { r.b = defBook(); r.auto = true; } if (r.auto) r.p = ''; });
+  AF.rows.forEach(r => { if (r.auto) r.p = nextPage(r.b, r); });
+}
 function resetAdd() {
   AF = { pick: null, rows: [], ph: [] };
   AF.rows.push(newRow());
@@ -1189,7 +1198,7 @@ function renderAdd() {
   SH().filter(s => s.wish && !rec.includes(s.id)).slice(0, 6 - rec.length).forEach(s => rec.push(s.id));
   $('aRecent').innerHTML = rec.map(id => shById(id)).filter(Boolean).map(s => `<button type="button" class="chip" data-rs="${esc(s.id)}">${s.wish ? '<span class="ti ti-star"></span> ' : ''}${esc(shortName(s.n))}</button>`).join('');
   $('aWa').textContent = $('aDate').value ? wdate($('aDate').value) : '';
-  renderRows(); renderAPh();
+  refreshRows(); renderRows(); renderAPh();
 }
 function bookOpts(sel) {
   const B = D ? D.books : [];
@@ -1229,7 +1238,7 @@ $('gList').addEventListener('change', async e => {
 });
 $('gList').addEventListener('input', e => {
   const t = e.target;
-  if (t.dataset.gp != null) AF.rows[+t.dataset.gp].p = t.value;
+  if (t.dataset.gp != null) { const r = AF.rows[+t.dataset.gp]; r.p = t.value; r.auto = false; }
   if (t.dataset.gf != null) AF.rows[+t.dataset.gf].fee = t.value;
 });
 $('gList').addEventListener('click', e => {
