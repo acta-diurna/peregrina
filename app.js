@@ -1681,12 +1681,15 @@ $('bulkBody').addEventListener('input', e => { const t = e.target; if (t.dataset
 $('bulkBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.bqi != null) { e.preventDefault(); bSearch(+e.target.dataset.bqi); } });
 $('bulkBody').addEventListener('change', e => {
   const t = e.target;
-  if (t.dataset.bd != null) { BK.gs[+t.dataset.bd].d = t.value; bkStore(); rerender(); }
+  // 参拝日：iPhone はカレンダーを回している途中にも change が来る。描き直すとカレンダーが閉じて勝手に決まってしまうので、入力欄から離れてから描き直す
+  if (t.dataset.bd != null) { BK.gs[+t.dataset.bd].d = t.value; bkStore(); if (document.activeElement === t) bdLater = true; else rerender(); }
   if (t.id === 'bkBook') {
     if (t.value === '__new') { bookCb = id => { if (id) BK.book = id; bkStore(); rerender(); }; openBookForm(null); return; }
     BK.book = t.value; bkStore(); rerender();
   }
 });
+let bdLater = false;
+$('bulkBody').addEventListener('focusout', e => { if (e.target.dataset && e.target.dataset.bd != null && bdLater) { bdLater = false; setTimeout(rerender, 300); } });
 $('bulkBody').addEventListener('click', e => {
   const t = e.target.closest('[data-bsel],[data-bchg],[data-bman],[data-bmx],[data-bmok],[data-bgo],[data-bpk],[data-bcd],[data-bshot],[data-bsplit],[data-bmerge],[data-bmove],[data-brot],[data-bcrop],[data-bout],[data-bdel],[data-brs],[data-btoday],[data-bmore],[data-bkind],[data-btwo],#bkSave');
   if (!t || BK.saving) return;
