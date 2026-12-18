@@ -1545,17 +1545,18 @@ async function bulkAdd(files, into) {
     const sh = add.find(p => p.shot), here = add.find(p => p.lat != null) || {};
     if (add.length) gs.push({ ids: add.map(p => p.id), shot: sh ? sh.shot : '', lat: here.lat, lon: here.lon, sh: { id: BK.preset }, src: 'saved', d: sh ? sh.shot : today(), cands: null, ui: newUi() });
     BK.preset = null;
-  } else add.forEach(p => {
+  } else (days => add.forEach(p => {
     // 同じ参拝：撮影日が同じで、場所がわからないか 300m 以内。撮影日のない写真は、撮影日のない一番新しいカードへ
     //（別の日に同じ寺社へ行ったときは撮影日が違うので、別の参拝になる）
-    const all = BK.gs.concat(gs).reverse();
-    const g = p.shot ? all.find(x => x.shot === p.shot && (p.lat == null || x.lat == null || meters(p, x) < 300)) : all.find(x => !x.shot);
+    // 一緒に選んだ写真の撮影日が1つだけなら、撮影日のない写真（保存し直した写真など）もその日の写真と考える
+    const all = BK.gs.concat(gs).reverse(), sd = p.shot || (days.length === 1 ? days[0] : '');
+    const g = sd ? all.find(x => x.shot === sd && (p.lat == null || x.lat == null || meters(p, x) < 300)) : all.find(x => !x.shot);
     if (g) {
       g.ids.push(p.id);
       if (!gs.includes(g)) { joined++; if (g.lat == null && p.lat != null && !g.sh) { g.lat = p.lat; g.lon = p.lon; near.push(g); } }
     }
-    else gs.push({ ids: [p.id], shot: p.shot, lat: p.lat, lon: p.lon, sh: null, src: '', d: p.shot && p.shot <= today() ? p.shot : '', cands: null, ui: newUi() });
-  });
+    else gs.push({ ids: [p.id], shot: sd, lat: p.lat, lon: p.lon, sh: null, src: '', d: sd && sd <= today() ? sd : '', cands: null, ui: newUi() });
+  }))([...new Set(add.map(p => p.shot).filter(Boolean))]);
   // 位置のない写真で、今日撮ったか撮影日がわからないもの：その場で記録していると考えて、今の場所から近くの寺社を探す
   const noLoc = gs.filter(g => !g.sh && g.lat == null && (!g.shot || g.shot === today()));
   if (noLoc.length && navigator.geolocation) {
@@ -1670,7 +1671,7 @@ function renderBulk() {
     const need = BK.gs.filter(gNeed).length, ok = BK.gs.filter(g => !gNeed(g));
     const n = ok.reduce((a, g) => a + g.ids.filter(id => isG(bkPh(id))).length, 0);
     const b = bookById(BK.book), fp = b ? freePages(b.id) : [];
-    $('bulkBody').innerHTML = H + `${BK.gs.length > 1 ? `<p style="font-size:14px;margin:8px 0 0">写真 ${BK.ph.length}枚を <b>${BK.gs.length}回の参拝</b>にまとめました。</p>` : ''}
+    $('bulkBody').innerHTML = H + `${BK.gs.length > 1 ? `<div class="miss" style="border-style:solid;margin-top:8px;padding:10px 12px"><p style="font-size:14px;margin:0">写真 ${BK.ph.length}枚を、撮影日と場所から <b>${BK.gs.length}回の参拝</b>に分けました。</p>${BK.saving ? '' : '<button type="button" class="btn" id="bkAll" style="width:100%;margin-top:8px"><span class="ti ti-arrows-join"></span> 全部を1回の参拝にまとめる</button>'}</div>` : ''}
     <p class="note" style="margin-top:4px">寺社と参拝日を確かめてください。写真を押して選ぶと、切り抜き・回転・境内などの写真にする・見開きにするなどができます。横長の写真は見開きの御朱印にしています。</p>
     ${BK.gs.map(cardHtml).join('')}
     <div style="margin-top:12px">${pick('bkMore', 'ほかの参拝の写真を足す', false)}<p class="note" style="margin:6px 0 0">同じ参拝の写真は、カードの「＋足す」から。ここから足した写真も、撮影日が同じなら同じ参拝にまとめます。</p><span class="note" id="bkLoad" style="display:block;margin-top:6px"></span></div>
@@ -1683,6 +1684,15 @@ function renderBulk() {
   }
   if ($('bkDrop')) $('bkDrop').onclick = () => ask('記録の途中の写真 ' + BK.ph.length + '枚を外して、最初に戻ります。保存した記録は消えません。', 'やめる', () => { BK = { ph: [], gs: [], book: BK.book, sel: null, saving: false }; bkStore(); renderBulk(); });
   if ($('bkNoPh')) $('bkNoPh').onclick = () => noPhotoForm();
+  if ($('bkAll')) $('bkAll').onclick = () => {
+    const G = BK.gs, a = G[0], w = G.find(g => g.sh), dd = G.find(g => g.d), cc = G.find(g => g.cands && g.cands.length);
+    a.ids = G.reduce((x, g) => x.concat(g.ids), []);
+    if (w) { a.sh = w.sh; a.src = w.src; }
+    if (!a.d && dd) a.d = dd.d;
+    if (cc) a.cands = cc.cands;
+    if (a.lat == null) { const l = G.find(g => g.lat != null); if (l) { a.lat = l.lat; a.lon = l.lon; } }
+    BK.gs = [a]; BK.sel = null; bkStore(); renderBulk(); toast('1回の参拝にまとめました。寺社と参拝日を確かめてください');
+  };
   if ($('bkUnpre')) $('bkUnpre').onclick = () => { BK.preset = null; renderBulk(); };
   [$('bkFiles'), $('bkMore')].forEach(el => { if (el) el.onchange = e => { bulkAdd([...e.target.files]); e.target.value = ''; }; });
 }
