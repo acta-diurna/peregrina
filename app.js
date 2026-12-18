@@ -18,7 +18,7 @@ $('askNo').onclick = () => $('askBg').classList.remove('on');
 $('askBg').addEventListener('click', e => { if (e.target === $('askBg')) $('askBg').classList.remove('on'); });
 
 /* ---- サーバーとのやりとり ---- */
-const ERR = { KEY_NG: '合言葉が違います', WAIT: '間違いが続いたので、10分ほど待ってからもう一度入れてください', INVITE_NG: 'このリンクは期限が切れているか、もう使われています', SHORT: '新しい合言葉は8文字以上にしてください' };
+const ERR = { KEY_NG: '合言葉が違います', WAIT: '間違いが続いたので、10分ほど待ってからもう一度入れてください', INVITE_NG: 'このリンクは期限が切れているか、もう使われています', SHORT: '新しい合言葉は8文字以上にしてください', NOKEY: '日付を読むには、Claude の API キーを GAS に入れる必要があります（スクリプト プロパティの anthropic_key）' };
 async function post(fn, args) {
   if (!API) throw new Error('つなぐ先が設定されていません');
   let r;
@@ -788,6 +788,8 @@ async function cropItem(it) {
   it.up = null; it.prev = it.cr ? toJpeg(it.img, it.rot, 480, 0.8, it.cr) : null;
   return true;
 }
+// 御朱印の日付を読む（サーバーの readDate → Claude）。回転・切り抜きしたあとの写真を長い辺 1200px で送る。返事は {d, text, day}
+const readDateOf = (img, rot, cr) => call('readDate', toJpeg(img, rot, 1200, 0.85, cr));
 // 写真を大きく見る
 function viewPhoto(t, f) {
   $('phvImg').src = MEM[t] || ''; $('phvMsg').textContent = '読み込んでいます…'; $('phv').classList.add('on');
@@ -1259,7 +1261,8 @@ function renderAdd() {
   const rec = [...new Set((D ? D.visits : []).slice().sort((a, b) => (b.d > a.d ? 1 : -1)).map(v => v.s))].slice(0, 4);
   SH().filter(s => s.wish && !rec.includes(s.id)).slice(0, 6 - rec.length).forEach(s => rec.push(s.id));
   $('aRecent').innerHTML = rec.map(id => shById(id)).filter(Boolean).map(s => `<button type="button" class="chip" data-rs="${esc(s.id)}">${s.wish ? '<span class="ti ti-star"></span> ' : ''}${esc(shortName(s.n))}</button>`).join('');
-  $('aWa').textContent = $('aDate').value ? wdate($('aDate').value) : '';
+  const dv = $('aDate').value, rdd = AF.rd && AF.rd.d === dv ? AF.rd : null;
+  $('aWa').textContent = dv ? wdate(dv) + (rdd ? '（御朱印から読んだ日付' + (rdd.day === false ? '。日は書かれていないので1日にしています' : '') + '）' : '') : '';
   refreshRows(); renderRows(); renderAPh();
 }
 function bookOpts(sel) {
@@ -1268,7 +1271,7 @@ function bookOpts(sel) {
 }
 function renderRows() {
   $('noG').hidden = !AF.rows.length;
-  $('gList').innerHTML = AF.rows.length ? AF.rows.map((r, k) => `<div class="gcard"><div><div class="ph">${r.img ? phImg(r.img, '選んだ御朱印の写真') : '<span class="ti ti-camera"></span>'}<input type="file" accept="image/*" data-gi="${k}" aria-label="御朱印の写真を選ぶ"></div>${r.img ? `<button type="button" class="dirb" data-crop="${k}" style="width:100%;margin-top:6px"><span class="ti ti-crop"></span> 切り抜く</button><button type="button" class="dirb" data-rot="${k}" style="width:100%;margin-top:6px"><span class="ti ti-rotate-clockwise"></span> 回転</button>` : ''}</div>
+  $('gList').innerHTML = AF.rows.length ? AF.rows.map((r, k) => `<div class="gcard"><div><div class="ph">${r.img ? phImg(r.img, '選んだ御朱印の写真') : '<span class="ti ti-camera"></span>'}<input type="file" accept="image/*" data-gi="${k}" aria-label="御朱印の写真を選ぶ"></div>${r.img ? `<button type="button" class="dirb" data-crop="${k}" style="width:100%;margin-top:6px"><span class="ti ti-crop"></span> 切り抜く</button><button type="button" class="dirb" data-rot="${k}" style="width:100%;margin-top:6px"><span class="ti ti-rotate-clockwise"></span> 回転</button><button type="button" class="dirb" data-rd="${k}" style="width:100%;margin-top:6px"><span class="ti ti-calendar-search"></span> 日付を読む</button>` : ''}</div>
     <div><div class="g2"><div><label for="gb${k}" style="margin-top:0">御朱印帳</label><select id="gb${k}" data-gb="${k}">${D && D.books.length ? '' : '<option value="">（まだありません）</option>'}${bookOpts(r.b)}</select></div><div><label for="gp${k}" style="margin-top:0">ページ</label><input id="gp${k}" type="number" min="1" inputmode="numeric" value="${r.p}" data-gp="${k}"></div></div>
     <label class="ckb" style="margin-top:6px"><input type="checkbox" data-g2="${k}"${r.two ? ' checked' : ''}> 2ページ分（次のページも使う）</label>
     <label for="gf${k}">初穂料（円）</label><input id="gf${k}" type="number" min="0" step="100" inputmode="numeric" value="${r.fee}" data-gf="${k}">
@@ -1276,6 +1279,13 @@ function renderRows() {
     <button type="button" class="btn" data-gx="${k}" style="margin-top:8px;width:100%">この御朱印を外す</button></div></div>`).join('')
     : '<p class="note" style="margin:6px 0 0">御朱印なし（参拝だけ）の記録になります。</p>';
   fillPhotos($('gList'));
+}
+// 読んだ日付を参拝日に入れる（候補なので、違っていたら自分で直す）
+function addRead(r) {
+  if (!r || !r.d) { toast(r && r.text ? '「' + r.text + '」から日付を読み取れませんでした' : '御朱印の日付が見つかりませんでした'); return; }
+  if (r.d > today()) { toast('読んだ日付（' + sdate(r.d) + '）が未来なので入れませんでした'); return; }
+  $('aDate').value = r.d; AF.rd = r; renderAdd();
+  toast((r.text ? '御朱印から「' + r.text + '」と読みました。' : '') + '参拝日に入れました。違っていたら直してください');
 }
 function renderAPh() {
   $('aPh').innerHTML = AF.ph.map((x, j) => `<div>${phImg(x, '境内の写真')}<button type="button" class="exx" data-phx="${j}" aria-label="この写真を外す">×</button></div>`).join('') + '<label>＋ 写真を追加<input type="file" accept="image/*" multiple id="aPhIn"></label>';
@@ -1305,6 +1315,11 @@ $('gList').addEventListener('input', e => {
 });
 $('gList').addEventListener('click', e => {
   const cb = e.target.closest('[data-crop]'); if (cb) { cb.disabled = true; cropItem(AF.rows[+cb.dataset.crop].img).then(c => { if (c) renderRows(); else cb.disabled = false; }).catch(x => { cb.disabled = false; if (x.message !== 'AUTH') toast(msgOf(x)); }); return; }
+  const rd = e.target.closest('[data-rd]'); if (rd) {
+    const it = AF.rows[+rd.dataset.rd].img; rd.disabled = true; rd.textContent = '読んでいます…';
+    (async () => { await ensureImg(it); addRead(await readDateOf(it.img, it.rot, it.cr)); })().catch(x => { if (x.message !== 'AUTH') toast(msgOf(x)); }).finally(renderRows);
+    return;
+  }
   const rot = e.target.closest('[data-rot]'); if (rot) { const it = AF.rows[+rot.dataset.rot].img; rot.disabled = true; turn(it).then(renderRows).catch(x => { rot.disabled = false; if (x.message !== 'AUTH') toast(msgOf(x)); }); return; }
   const x = e.target.closest('[data-exx]'); if (x) { const [k, j] = x.dataset.exx.split('.').map(Number); AF.rows[k].ex.splice(j, 1); renderRows(); return; }
   const gx = e.target.closest('[data-gx]'); if (gx) { AF.rows.splice(+gx.dataset.gx, 1); renderRows(); }
@@ -1568,7 +1583,8 @@ function cardHtml(g, gi) {
   ${cands}${shBox}
   <label style="display:block;font-size:12px;color:var(--mute);margin-top:8px" for="bd${gi}">参拝日</label>
   <div class="fm"><input type="date" id="bd${gi}" data-bd="${gi}" value="${g.d}" max="${today()}"></div>
-  <div style="font-size:12px;color:var(--mute);margin-top:4px">${g.d ? wdate(g.d) : ''}${shotNote}</div>
+  <div style="font-size:12px;color:var(--mute);margin-top:4px">${g.d ? wdate(g.d) : ''}${g.d && g.rd === g.d ? '（御朱印から' + (g.rdt ? '「' + esc(g.rdt) + '」と' : '') + '読んだ日付' + (g.rday === false ? '。日は1日にしています' : '') + '）' : ''}${shotNote}</div>
+  <div class="bact"><button type="button" class="dirb" data-brd="${gi}"${u.rd ? ' disabled' : ''}><span class="ti ti-calendar-search"></span> ${u.rd ? '読んでいます…' : '御朱印から日付を読む'}</button></div>
   <div class="bact">${g.ids.length > 1 ? `<button type="button" class="dirb" data-bsplit="${gi}"><span class="ti ti-arrows-split"></span> 1枚ずつに分ける</button>` : ''}${gi < BK.gs.length - 1 ? `<button type="button" class="dirb" data-bmerge="${gi}"><span class="ti ti-arrows-join"></span> 次の参拝とくっつける</button>` : ''}${BK.sel && !selHere ? `<button type="button" class="dirb" data-bmove="${gi}" style="border-color:var(--acc);color:var(--acc)"><span class="ti ti-arrow-move-down"></span> 選んだ写真をここへ移す</button>` : ''}</div>
   </div>`;
 }
@@ -1579,6 +1595,33 @@ function freePages(bid) {
   for (let p = mx + 1; p <= b.pages; p++) out.push(p);
   for (let p = 1; p <= mx; p++) if (!used.has(p)) out.push(p);
   return out;
+}
+// まとめて登録：参拝ごとに御朱印の日付を読む。選んだ写真があればそれ、なければ先頭から3枚まで試す
+async function bkRead(gs, sel) {
+  if (BK.rdAll || !gs.length) return;
+  const all = gs.length > 1; let got = 0, k = 0;
+  try {
+    for (const g of gs) {
+      if (!BK.gs.includes(g)) continue;
+      g.ui = g.ui || newUi(); g.ui.rd = true; if (all) BK.rdAll = ++k + '/' + gs.length; rerender();
+      let r = null;
+      try {
+        const ids = sel && g.ids.includes(sel) ? [sel] : g.ids.slice(0, 3);
+        for (const id of ids) {
+          const p = bkPh(id); if (!p) continue;
+          const im = await loadImg(p.blob);
+          try { r = await readDateOf(im, p.rot, p.cr); } finally { if (im.close) im.close(); }
+          if (r && r.d) break;
+        }
+      } finally { g.ui.rd = false; }
+      g.rdone = true;
+      if (r && r.d && r.d <= today()) { g.d = r.d; g.rd = r.d; g.rdt = r.text; g.rday = r.day; got++; }
+      else if (!all) toast(r && r.d ? '読んだ日付（' + sdate(r.d) + '）が未来なので入れませんでした' : '御朱印の日付が見つかりませんでした');
+      bkStore(); rerender();
+    }
+    if (all) toast(gs.length + '件のうち ' + got + '件の日付を読みました。確かめてから保存してください');
+  } catch (x) { if (x.message !== 'AUTH') toast(msgOf(x)); }
+  finally { BK.rdAll = null; gs.forEach(g => { if (g.ui) g.ui.rd = false; }); rerender(); }
 }
 function renderBulk() {
   const H = `<div class="ovh"><button class="ib" id="bkClose" aria-label="閉じる"><span class="ti ti-chevron-left"></span></button><div class="ovt" style="flex:1">写真をまとめて登録</div>${BK.gs.length ? '<button type="button" class="dirb" id="bkDrop">下書きを捨てる</button>' : ''}</div>`;
@@ -1592,6 +1635,7 @@ function renderBulk() {
     const b = bookById(BK.book), fp = b ? freePages(b.id) : [];
     $('bulkBody').innerHTML = H + `<p style="font-size:14px;margin:8px 0 0">写真 ${BK.ph.length}枚・<b>${BK.gs.length}回の参拝</b>。寺社と日付を確かめてください。</p>
     <p class="note" style="margin-top:4px">写真を押して選ぶと、回転・別の参拝へ移す・外すができます。1枚が御朱印1体になります。</p>
+    ${BK.gs.some(g => !g.rdone) ? `<button type="button" class="btn" id="bkRdAll" style="width:100%;margin-top:8px"${BK.rdAll ? ' disabled' : ''}><span class="ti ti-calendar-search"></span> ${BK.rdAll ? '日付を読んでいます…（' + BK.rdAll + '）' : 'まだ読んでいない参拝の日付を御朱印から読む'}</button><p class="note" style="margin-top:4px">Claude が御朱印の墨書きの日付を読みます（1枚 数円ほど）。読んだ日付は候補なので、確かめてから保存してください。</p>` : ''}
     ${BK.gs.map(cardHtml).join('')}
     <div style="margin-top:12px">${pick('bkMore').replace('写真を選ぶ', '写真を足す').replace('btn pri', 'btn')}<span class="note" id="bkLoad" style="margin-left:8px"></span></div>
     <div class="bulkbar">
@@ -1626,7 +1670,7 @@ $('ovBulk').addEventListener('change', e => {
   }
 });
 $('ovBulk').addEventListener('click', e => {
-  const t = e.target.closest('[data-bsel],[data-bchg],[data-bman],[data-bmx],[data-bmok],[data-bgo],[data-bpk],[data-bcd],[data-bshot],[data-bsplit],[data-bmerge],[data-bmove],[data-brot],[data-bcrop],[data-bout],[data-bdel],#bkSave');
+  const t = e.target.closest('[data-bsel],[data-bchg],[data-bman],[data-bmx],[data-bmok],[data-bgo],[data-bpk],[data-bcd],[data-bshot],[data-bsplit],[data-bmerge],[data-bmove],[data-brot],[data-bcrop],[data-bout],[data-bdel],[data-brd],#bkRdAll,#bkSave');
   if (!t || BK.saving) return;
   const d = t.dataset, G = BK.gs, at = k => G[+k];
   const holder = () => G.find(g => g.ids.includes(BK.sel));
@@ -1656,6 +1700,8 @@ $('ovBulk').addEventListener('click', e => {
     }).catch(x => toast(msgOf(x)));
     return;
   }
+  else if (d.brd) { bkRead([at(d.brd)], BK.sel); return; }
+  else if (t.id === 'bkRdAll') { bkRead(G.filter(g => !g.rdone)); return; }
   else if (d.bout) { const g = holder(), k = G.indexOf(g), p = bkPh(BK.sel); g.ids = g.ids.filter(x => x !== p.id); G.splice(k + 1, 0, Object.assign({}, g, { ids: [p.id], ui: newUi() })); BK.sel = null; }
   else if (d.bdel) { const id = BK.sel; G.forEach(g => g.ids = g.ids.filter(x => x !== id)); BK.gs = G.filter(g => g.ids.length); BK.ph = BK.ph.filter(p => p.id !== id); BK.sel = null; }
   else if (t.id === 'bkSave') { bulkSave(); return; }
