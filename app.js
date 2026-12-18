@@ -262,7 +262,7 @@ function openBookForm(id) {
   bf = { id: b ? b.id : null, col: b ? b.col : COLS[(D ? D.books.length : 0) % COLS.length], cov: b && b.cov ? oldItem(b.cov) : null };
   $('bfHead').textContent = b ? '御朱印帳を編集' : '御朱印帳を追加';
   $('bfName').value = b ? b.n : ''; $('bfFrom').value = b ? b.from : ''; $('bfDate').value = b ? b.d : today();
-  $('bfPages').value = b ? b.pages : 24; $('bfSt').value = b ? b.st : '使用中'; $('bfErr').textContent = ''; $('bfDel').hidden = !b;
+  $('bfPages').value = b ? b.pages : 24; $('bfAuto').checked = !b || b.ord !== 'hand'; $('bfSt').value = b ? b.st : '使用中'; $('bfErr').textContent = ''; $('bfDel').hidden = !b;
   $('bfSug').innerHTML = bookSug().map(s => `<button type="button" class="chip" data-sug="${esc(s)}">${esc(s)}</button>`).join('');
   renderCols();
   $('ovBook').classList.add('on'); $('ovBook').scrollTop = 0;
@@ -293,7 +293,7 @@ $('bookForm').addEventListener('submit', async e => {
   const btn = $('bfSave'); btn.disabled = true; btn.textContent = '保存しています…';
   try {
     if (bf.cov && !bf.cov.up) { btn.textContent = '写真を送っています…'; await upload(bf.cov); btn.textContent = '保存しています…'; }
-    const r = await call('saveBook', { id: bf.id, n, from: $('bfFrom').value.trim(), d: $('bfDate').value, pages, col: bf.col, st: $('bfSt').value, cov: bf.cov ? bf.cov.up : null });
+    const r = await call('saveBook', { id: bf.id, n, from: $('bfFrom').value.trim(), d: $('bfDate').value, pages, col: bf.col, st: $('bfSt').value, cov: bf.cov ? bf.cov.up : null, ord: $('bfAuto').checked ? 'date' : 'hand' });
     D = r.data; cache(); renderAll();
     $('ovBook').classList.remove('on'); toast(bf.id ? '保存しました' : '御朱印帳を追加しました');
     if (bookCb) { const f = bookCb; bookCb = null; f(r.book.id); }
@@ -977,7 +977,7 @@ function openG(id, keep) {
   <dl class="kv">
    <dt>参拝日</dt><dd>${dboth(v.d)}${v.t ? ' ' + esc(v.t) : ''}</dd>
    <dt>天気</dt><dd>${esc(v.w || 'なし')}</dd>
-   <dt>御朱印帳</dt><dd>${esc(b.n)}・${pLb(g)}ページ${g.two ? '（2ページ分）' : ''}</dd>
+   <dt>御朱印帳</dt><dd>${esc(b.n)}・${pLb(g)}ページ${g.two ? '（見開き）' : ''}</dd>
    <dt>初穂料</dt><dd>¥${(+g.fee || 0).toLocaleString()}</dd>
    ${v.g.length > 1 ? `<dt>同じ日</dt><dd>この参拝で ${v.g.length} 体</dd>` : ''}
    ${g.m ? `<dt>メモ</dt><dd>${esc(g.m)}</dd>` : ''}
@@ -1017,7 +1017,8 @@ function editG(id) {
   <div class="src" id="egPN"></div>
   <label for="egF">初穂料（円）</label><input id="egF" type="number" min="0" step="100" inputmode="numeric" value="${+g.fee || 0}">
   <label for="egM">メモ</label><textarea id="egM" maxlength="300" placeholder="限定の御朱印・書いてくださった方など">${esc(g.m || '')}</textarea>
-  <label class="ckb"><input type="checkbox" id="egTwo"${g.two ? ' checked' : ''}> 2ページ分（次のページも使う）</label>
+  ${(bookById(g.b) || {}).ord !== 'hand' ? '<p class="note" style="margin-top:4px">この帳は参拝日順に自動で並ぶので、ページはあとで並べ直されます。自分で決めたいときは、帳の「並べ替え」を使ってください。</p>' : ''}
+  <label class="ckb"><input type="checkbox" id="egTwo"${g.two ? ' checked' : ''}> 見開き（2ページ分。次のページも使う）</label>
   <label class="ckb"><input type="checkbox" id="egFav"${g.fav ? ' checked' : ''}> お気に入り</label>
   <label for="egV">参拝</label><select id="egV"><option value="">この参拝のまま（${esc(shortName(s.n))}・${sdate(v.d)}）</option>${others.map(o => `<option value="${esc(o.id)}">別の参拝へ移す：${esc(shortName((shById(o.s) || {}).n))}・${sdate(o.d)}</option>`).join('')}</select>
   <div class="err" id="egErr" role="alert"></div>
@@ -1114,7 +1115,7 @@ function renderSort() {
     if (!SO.dirty) { $('ovSort').classList.remove('on'); return; }
     const map = {}; SO.pages.forEach((gid, k) => { if (gid && map[gid] == null) map[gid] = k + 1; });
     const btn = $('soDone'); btn.disabled = true; btn.textContent = '保存しています…';
-    try { const r = await call('setPages', bk.id, map); D = r.data; cache(); $('ovSort').classList.remove('on'); renderAll(); toast('並べ替えを保存しました'); }
+    try { const r = await call('setPages', bk.id, map); D = r.data; cache(); $('ovSort').classList.remove('on'); renderAll(); toast(b.ord === 'hand' ? '並べ替えを保存しました' : '並べ替えを保存しました。この帳は参拝日順の自動の並びをやめました（帳の編集で戻せます）'); }
     catch (err) { if (err.message !== 'AUTH') toast(msgOf(err)); btn.disabled = false; btn.textContent = '完了'; }
   };
 }
@@ -1288,7 +1289,7 @@ function renderRows() {
   $('noG').hidden = !AF.rows.length;
   $('gList').innerHTML = AF.rows.length ? AF.rows.map((r, k) => `<div class="gcard"><div><div class="ph">${r.img ? phImg(r.img, '選んだ御朱印の写真') : '<span class="ti ti-camera"></span>'}<input type="file" accept="image/*" data-gi="${k}" aria-label="御朱印の写真を選ぶ"></div>${r.img ? `<button type="button" class="dirb" data-crop="${k}" style="width:100%;margin-top:6px"><span class="ti ti-crop"></span> 切り抜く</button><button type="button" class="dirb" data-rot="${k}" style="width:100%;margin-top:6px"><span class="ti ti-rotate-clockwise"></span> 回転</button>` : ''}</div>
     <div><div class="g2"><div><label for="gb${k}" style="margin-top:0">御朱印帳</label><select id="gb${k}" data-gb="${k}">${D && D.books.length ? '' : '<option value="">（まだありません）</option>'}${bookOpts(r.b)}</select></div><div><label for="gp${k}" style="margin-top:0">ページ</label><input id="gp${k}" type="number" min="1" inputmode="numeric" value="${r.p}" data-gp="${k}"></div></div>
-    <label class="ckb" style="margin-top:6px"><input type="checkbox" data-g2="${k}"${r.two ? ' checked' : ''}> 2ページ分（次のページも使う）</label>
+    <label class="ckb" style="margin-top:6px"><input type="checkbox" data-g2="${k}"${r.two ? ' checked' : ''}> 見開き（2ページ分。次のページも使う）</label>
     <label for="gf${k}">初穂料（円）</label><input id="gf${k}" type="number" min="0" step="100" inputmode="numeric" value="${r.fee}" data-gf="${k}">
     <label>追加の写真（なくても可）</label><div class="exs">${r.ex.map((x, j) => `<div>${phImg(x, '追加の写真')}<button type="button" class="exx" data-exx="${k}.${j}" aria-label="この写真を外す">×</button></div>`).join('')}<label>＋ 案内の紙・封筒など<input type="file" accept="image/*" multiple data-gex="${k}"></label></div>
     <button type="button" class="btn" data-gx="${k}" style="margin-top:8px;width:100%">この御朱印を外す</button></div></div>`).join('')
@@ -1525,10 +1526,12 @@ async function bulkAdd(files) {
   for (const [i, f] of files.entries()) {
     if (st) st.textContent = '写真を読み込んでいます ' + (i + 1) + '/' + files.length + '…';
     let th;
-    try { const im = await loadImg(f); th = toJpeg(im, 0, 240, 0.7); if (im.close) im.close(); }
+    let iw = 0, ih = 0;
+    try { const im = await loadImg(f); th = toJpeg(im, 0, 240, 0.7); iw = im.width; ih = im.height; if (im.close) im.close(); }
     catch (e) { toast('読み込めない写真がありました'); continue; }
     const x = await exifOf(f);
-    add.push({ id: 'p' + Date.now().toString(36) + i, blob: f, th, rot: 0, shot: x.shot || '', lat: x.lat, lon: x.lon, up: null });
+    const p = { id: 'p' + Date.now().toString(36) + i, blob: f, th, rot: 0, shot: x.shot || '', lat: x.lat, lon: x.lon, up: null, w: iw, h: ih };
+    autoTwo(p); add.push(p);
   }
   BK.ph.push(...add);
   const gs = [];
@@ -1572,7 +1575,7 @@ async function findNear(g) {
 // 切り抜いた写真の小さい写真を、今の向きで作り直す
 function reThumb(p) { loadImg(p.blob).then(im => { p.th = toJpeg(im, p.rot, 240, 0.7, p.cr); if (im.close) im.close(); bkStore(); rerender(); }).catch(() => { }); }
 function bulkThumb(p) {
-  return `<button type="button" data-bsel="${p.id}" class="${BK.sel === p.id ? 'sel' : ''}" aria-label="写真${BK.sel === p.id ? '（選択中）' : ''}"><img src="${p.th}" alt=""${rotStyle(p.thr ? 0 : p.rot)}>${p.lat != null ? '<span class="lc">位置</span>' : ''}${p.kind === 'ph' ? '<span class="lc" style="left:2px;right:auto">境内</span>' : p.two ? '<span class="lc" style="left:2px;right:auto">2頁</span>' : ''}</button>`;
+  return `<button type="button" data-bsel="${p.id}" class="${BK.sel === p.id ? 'sel' : ''}" aria-label="写真${BK.sel === p.id ? '（選択中）' : ''}"><img src="${p.th}" alt=""${rotStyle(p.thr ? 0 : p.rot)}>${p.lat != null ? '<span class="lc">位置</span>' : ''}${p.kind === 'ph' ? '<span class="lc" style="left:2px;right:auto">境内</span>' : p.two ? '<span class="lc" style="left:2px;right:auto">見開き</span>' : ''}</button>`;
 }
 function shLine(g) {
   const s = shOf(g), src = { loc: '位置情報から（近くの寺社）', manual: '手で入力', search: '検索から', saved: '保存した寺社' }[g.src] || '';
@@ -1585,6 +1588,12 @@ function recentIds() {
   return rec.filter(id => shById(id));
 }
 const isG = p => p && p.kind !== 'ph';   // 御朱印の写真か（境内などの写真は kind 'ph'）
+// 横長の御朱印の写真は見開き（2ページ分）にする。自分で切り替えたもの（twoHand）はそのまま
+function autoTwo(p) {
+  if (!p || p.twoHand || !isG(p) || !p.w || !p.h) return;
+  const r = ((p.rot % 360) + 360) % 360, k = p.cr || { w: 1, h: 1 }, w = (r % 180 ? p.h : p.w) * k.w, h = (r % 180 ? p.w : p.h) * k.h;
+  p.two = w > h * 1.15;
+}
 function cardHtml(g, gi) {
   const u = g.ui = g.ui || newUi(), need = gNeed(g);
   const selHere = BK.sel && g.ids.includes(BK.sel), sp = selHere ? bkPh(BK.sel) : null;
@@ -1604,11 +1613,11 @@ function cardHtml(g, gi) {
   const fee = g.fee != null && g.fee !== '' ? g.fee : (D && D.prefs && D.prefs.fee ? D.prefs.fee : 500);
   const more = g.more ? `<div class="fm" style="margin-top:6px"><label for="bf${gi}" style="margin-top:4px">初穂料（1体あたり・円）</label><input id="bf${gi}" type="number" min="0" step="100" inputmode="numeric" value="${esc(String(fee))}" data-bfee="${gi}">
     <label for="bm${gi}">メモ（なくても可）</label><textarea id="bm${gi}" maxlength="1000" data-bm="${gi}" placeholder="紅葉が見頃。限定の御朱印をいただいた">${esc(g.m || '')}</textarea>
-    <p class="note" style="margin-top:6px">境内などの写真や2ページ分の御朱印は、上の写真を押して選ぶと切り替えられます。</p></div>` : '';
+    <p class="note" style="margin-top:6px">境内などの写真や見開きの御朱印は、上の写真を押して選ぶと切り替えられます（横長の写真は最初から見開きにしています）。</p></div>` : '';
   return `<div class="bcard${need ? ' need' : ''}">
   <div class="bhead"><span>${BK.gs.length > 1 ? '参拝 ' + (gi + 1) + '・' : ''}御朱印 ${nG}体${nP ? '・境内などの写真 ' + nP + '枚' : ''}</span>${need ? '<span class="need-tag">要確認</span>' : '<span class="ok-tag">OK</span>'}</div>
   <div class="bth">${g.ids.map(id => bulkThumb(bkPh(id))).join('')}</div>
-  ${sp ? `<div class="bact"><button type="button" class="dirb" data-bcrop="1"><span class="ti ti-crop"></span> 切り抜く</button><button type="button" class="dirb" data-brot="1"><span class="ti ti-rotate-clockwise"></span> 回転</button><button type="button" class="dirb" data-bkind="1"><span class="ti ti-${isG(sp) ? 'photo' : 'stamp'}"></span> ${isG(sp) ? '境内などの写真にする' : '御朱印にする'}</button>${isG(sp) ? `<button type="button" class="dirb" data-btwo="1"><span class="ti ti-book-2"></span> ${sp.two ? '1ページに戻す' : '2ページ分にする'}</button>` : ''}${g.ids.length > 1 ? '<button type="button" class="dirb" data-bout="1"><span class="ti ti-arrows-split"></span> 別の参拝に分ける</button>' : ''}<button type="button" class="dirb" data-bdel="1"><span class="ti ti-x"></span> この写真を外す</button></div>` : ''}
+  ${sp ? `<div class="bact"><button type="button" class="dirb" data-bcrop="1"><span class="ti ti-crop"></span> 切り抜く</button><button type="button" class="dirb" data-brot="1"><span class="ti ti-rotate-clockwise"></span> 回転</button><button type="button" class="dirb" data-bkind="1"><span class="ti ti-${isG(sp) ? 'photo' : 'stamp'}"></span> ${isG(sp) ? '境内などの写真にする' : '御朱印にする'}</button>${isG(sp) ? `<button type="button" class="dirb" data-btwo="1"><span class="ti ti-book-2"></span> ${sp.two ? '見開きをやめる（1ページ）' : '見開きにする（2ページ分）'}</button>` : ''}${g.ids.length > 1 ? '<button type="button" class="dirb" data-bout="1"><span class="ti ti-arrows-split"></span> 別の参拝に分ける</button>' : ''}<button type="button" class="dirb" data-bdel="1"><span class="ti ti-x"></span> この写真を外す</button></div>` : ''}
   <label style="display:block;font-size:12px;color:var(--mute);margin-top:8px">寺社${u.near ? '（近くの寺社を探しています…）' : g.cands && g.cands.length ? '（近くの寺社）' : ''}</label>
   ${cands}${shBox}
   <label style="display:block;font-size:12px;color:var(--mute);margin-top:10px" for="bd${gi}">参拝日</label>
@@ -1642,11 +1651,11 @@ function renderBulk() {
     const n = ok.reduce((a, g) => a + g.ids.filter(id => isG(bkPh(id))).length, 0);
     const b = bookById(BK.book), fp = b ? freePages(b.id) : [];
     $('bulkBody').innerHTML = H + `${BK.gs.length > 1 ? `<p style="font-size:14px;margin:8px 0 0">写真 ${BK.ph.length}枚を <b>${BK.gs.length}回の参拝</b>にまとめました。</p>` : ''}
-    <p class="note" style="margin-top:4px">寺社と参拝日を確かめてください。写真を押して選ぶと、切り抜き・回転・境内などの写真にする・2ページ分などができます。</p>
+    <p class="note" style="margin-top:4px">寺社と参拝日を確かめてください。写真を押して選ぶと、切り抜き・回転・境内などの写真にする・見開きにするなどができます。横長の写真は見開きの御朱印にしています。</p>
     ${BK.gs.map(cardHtml).join('')}
     <div style="margin-top:12px">${pick('bkMore', '写真を足す', false)}<span class="note" id="bkLoad" style="display:block;margin-top:6px"></span></div>
     <div class="bulkbar">
-     <div class="setrow" style="padding-top:0"><div>入れる御朱印帳<small>${b ? (fp.length ? '参拝日の古い順に ' + fp[0] + 'ページ目から並べます（空き ' + fp.length + 'ページ）' : '空きページがありません') : '御朱印帳を選んでください'}</small></div><select id="bkBook" aria-label="入れる御朱印帳">${D && D.books.length ? '' : '<option value="">（まだありません）</option>'}${bookOpts(BK.book)}</select></div>
+     <div class="setrow" style="padding-top:0"><div>入れる御朱印帳<small>${b ? (fp.length ? (b.ord !== 'hand' ? '参拝日順に自動で並べます（空き ' + fp.length + 'ページ）' : '参拝日の古い順に ' + fp[0] + 'ページ目から並べます（空き ' + fp.length + 'ページ）') : '空きページがありません') : '御朱印帳を選んでください'}</small></div><select id="bkBook" aria-label="入れる御朱印帳">${D && D.books.length ? '' : '<option value="">（まだありません）</option>'}${bookOpts(BK.book)}</select></div>
      ${need && ok.length ? `<p style="font-size:13px;color:var(--mute);margin:8px 0">要確認の ${need}件は下書きに残り、あとで続きから確かめられます。</p>` : '<div style="height:8px"></div>'}
      <button type="button" class="btn pri" id="bkSave" style="width:100%"${ok.length && !BK.saving ? '' : ' disabled'}>${BK.saving ? '保存しています…' : ok.length ? (BK.gs.length === 1 ? 'この参拝' : ok.length + '回の参拝') + (n ? '（御朱印 ' + n + '体）' : '') + 'を保存' : '寺社と参拝日を入れると保存できます'}</button>
      ${BK.retry ? '<p class="note" style="margin:6px 0 0">電波がなかったので下書きに残しています。つながったら自動で保存します。</p>' : ''}
@@ -1699,17 +1708,17 @@ $('bulkBody').addEventListener('click', e => {
   else if (d.btoday) at(d.btoday).d = today();
   else if (d.brs) { const [k, id] = d.brs.split('|'), g = at(k); g.sh = { id }; g.src = 'saved'; g.ui.res = null; }
   else if (d.bmore) { const g = at(d.bmore); g.more = !g.more; }
-  else if (d.bkind) { const p = bkPh(BK.sel); p.kind = isG(p) ? 'ph' : ''; if (p.kind) p.two = false; }
-  else if (d.btwo) { const p = bkPh(BK.sel); p.two = !p.two; }
+  else if (d.bkind) { const p = bkPh(BK.sel); p.kind = isG(p) ? 'ph' : ''; if (p.kind) p.two = false; else autoTwo(p); }
+  else if (d.btwo) { const p = bkPh(BK.sel); p.two = !p.two; p.twoHand = true; }
   else if (d.bsplit) { const k = +d.bsplit, g = G[k]; const rest = g.ids.slice(1).map(id => Object.assign({}, g, { ids: [id], ui: newUi() })); g.ids = [g.ids[0]]; G.splice(k + 1, 0, ...rest); }
   else if (d.bmerge) { const k = +d.bmerge, a = G[k], b = G[k + 1]; a.ids = a.ids.concat(b.ids); if (!a.sh && b.sh) { a.sh = b.sh; a.src = b.src; } if (!a.d) a.d = b.d; if (!a.cands) a.cands = b.cands; G.splice(k + 1, 1); }
   else if (d.bmove) { const id = BK.sel; G.forEach(g => g.ids = g.ids.filter(x => x !== id)); G[+d.bmove].ids.push(id); BK.gs = G.filter(g => g.ids.length); BK.sel = null; }
-  else if (d.brot) { const p = bkPh(BK.sel); p.rot = (p.rot + 90) % 360; p.up = null; if (p.thr) { p.cr = null; reThumb(p); } }
+  else if (d.brot) { const p = bkPh(BK.sel); p.rot = (p.rot + 90) % 360; p.up = null; if (p.thr) { p.cr = null; reThumb(p); } autoTwo(p); }
   else if (d.bcrop) {
     const p = bkPh(BK.sel);
     loadImg(p.blob).then(async im => {
       const it = { img: im, rot: p.rot, cr: p.cr };
-      if (await cropPhoto(it)) { p.rot = it.rot; p.cr = it.cr; p.up = null; p.th = toJpeg(im, p.rot, 240, 0.7, p.cr); p.thr = true; bkStore(); rerender(); }
+      if (await cropPhoto(it)) { p.rot = it.rot; p.cr = it.cr; p.up = null; p.th = toJpeg(im, p.rot, 240, 0.7, p.cr); p.thr = true; p.w = im.width; p.h = im.height; autoTwo(p); bkStore(); rerender(); }
       if (im.close) im.close();
     }).catch(x => toast(msgOf(x)));
     return;
@@ -1737,7 +1746,7 @@ async function bulkSave() {
   if (plan.size < n) { toast('「' + b.n + '」の空きページが足りません（空き ' + fp.length + 'ページ・必要 ' + need + 'ページ' + (need > n ? '。2ページ分は続いた空きが要ります' : '') + '）。ページ数を増やすか、別の帳を選んでください'); return; }
   BK.saving = true; BK.retry = false; BK.sel = null; rerender();
   const btn = () => $('bkSave'), before = allG().length, full = [];
-  let cnt = 0, saved = 0;
+  let cnt = 0, saved = 0, firstV = '';
   try {
     for (const g of done) {
       cnt++;
@@ -1762,7 +1771,7 @@ async function bulkSave() {
       }
       lb('記録を保存しています');
       const r = await call('saveVisit', { s: sid, d: g.d, t: '', m: (g.m || '').trim(), ph, g: gg });
-      D = r.data; cache(); full.push(...(r.full || [])); saved++;
+      D = r.data; cache(); full.push(...(r.full || [])); saved++; if (!firstV && gg.length) firstV = r.visit.id;
       BK.gs = BK.gs.filter(x => x !== g); BK.ph = BK.ph.filter(x => !g.ids.includes(x.id)); bkStore();
     }
   } catch (e) {
@@ -1777,7 +1786,7 @@ async function bulkSave() {
   for (let x = after; x > before; x--) if (isMile(x)) { ms.push(x + '体目の御朱印'); break; }
   full.forEach(nm => ms.push(nm + ' 満帳'));
   renderAll();
-  if (!BK.gs.length) { renderBulk(); if (n) { go('book'); openBook(b.id, fp[0] - 1); } else go('home'); }
+  if (!BK.gs.length) { renderBulk(); if (n) { const fv = D.visits.find(v => v.id === firstV), p0 = fv && fv.g[0] ? fv.g[0].p : fp[0]; go('book'); openBook(b.id, p0 - 1); } else go('home'); }
   else rerender();
   toast(saved + '回の参拝（御朱印 ' + n + '体）を保存しました' + (BK.gs.length ? '。要確認 ' + BK.gs.length + '件は下書きに残っています' : '') + (ms.length ? '。' + ms.join('・') + '、おめでとうございます' : ''));
 }
