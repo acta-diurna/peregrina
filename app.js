@@ -683,19 +683,63 @@ async function loadImg(file) {
   catch (e) { return await new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ng(new Error('この写真は読み込めませんでした')); i.src = URL.createObjectURL(file); }); }
 }
 // cr：切り抜く範囲（回転したあとの写真に対する割合 {x, y, w, h}）。なければ全体
-function toJpeg(img, rot, max, q, cr) {
+// 写真を回転・切り抜きしたキャンバス。cr.q（回転したあとの写真に対する四隅の割合。左上・右上・右下・左下）があれば、台形をまっすぐな長方形に直す
+function photoCanvas(img, rot, max, cr) {
   const r = ((rot % 360) + 360) % 360, RW = r % 180 ? img.height : img.width, RH = r % 180 ? img.width : img.height;
   const k = cr || { x: 0, y: 0, w: 1, h: 1 }, cw = k.w * RW, ch = k.h * RH;
   const s = Math.min(1, max / Math.max(cw, ch)), c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(cw * s)); c.height = Math.max(1, Math.round(ch * s));
-  const x = c.getContext('2d'); x.translate(-k.x * RW * s + RW * s / 2, -k.y * RH * s + RH * s / 2); x.rotate(r * Math.PI / 180);
-  x.drawImage(img, -img.width * s / 2, -img.height * s / 2, img.width * s, img.height * s);
-  return c.toDataURL('image/jpeg', q);
+  if (!k.q) {
+    const x = c.getContext('2d'); x.translate(-k.x * RW * s + RW * s / 2, -k.y * RH * s + RH * s / 2); x.rotate(r * Math.PI / 180);
+    x.drawImage(img, -img.width * s / 2, -img.height * s / 2, img.width * s, img.height * s);
+    return c;
+  }
+  // 元の写真を同じ縮尺で回転して描き、出来上がりの1点ずつ、元の写真のどこかを射影変換で求めて色を取る（となりの4点をまぜる）
+  const sw = Math.max(1, Math.round(RW * s)), sh = Math.max(1, Math.round(RH * s)), src = document.createElement('canvas');
+  src.width = sw; src.height = sh;
+  const sx = src.getContext('2d'); sx.translate(sw / 2, sh / 2); sx.rotate(r * Math.PI / 180);
+  sx.drawImage(img, -img.width * s / 2, -img.height * s / 2, img.width * s, img.height * s);
+  const S = sx.getImageData(0, 0, sw, sh).data, W = c.width, H = c.height, x = c.getContext('2d'), out = x.createImageData(W, H), O = out.data;
+  const P = k.q.map(p => [p[0] * sw, p[1] * sh]), m = sq2quad(P);
+  for (let v = 0; v < H; v++) {
+    const fv = (v + 0.5) / H;
+    for (let u = 0; u < W; u++) {
+      const fu = (u + 0.5) / W, z = m[6] * fu + m[7] * fv + 1;
+      let px = (m[0] * fu + m[1] * fv + m[2]) / z - 0.5, py = (m[3] * fu + m[4] * fv + m[5]) / z - 0.5;
+      if (px < 0) px = 0; else if (px > sw - 1) px = sw - 1;
+      if (py < 0) py = 0; else if (py > sh - 1) py = sh - 1;
+      const x0 = px | 0, y0 = py | 0, x1 = x0 < sw - 1 ? x0 + 1 : x0, y1 = y0 < sh - 1 ? y0 + 1 : y0, ax = px - x0, ay = py - y0;
+      const i00 = (y0 * sw + x0) * 4, i10 = (y0 * sw + x1) * 4, i01 = (y1 * sw + x0) * 4, i11 = (y1 * sw + x1) * 4, o = (v * W + u) * 4;
+      for (let ch = 0; ch < 3; ch++) {
+        const a = S[i00 + ch] + (S[i10 + ch] - S[i00 + ch]) * ax, b = S[i01 + ch] + (S[i11 + ch] - S[i01 + ch]) * ax;
+        O[o + ch] = a + (b - a) * ay;
+      }
+      O[o + 3] = 255;
+    }
+  }
+  x.putImageData(out, 0, 0);
+  return c;
 }
+// 正方形 (0,0)(1,0)(1,1)(0,1) を四隅 P（左上・右上・右下・左下）へ移す射影変換 [a,b,c,d,e,f,g,h]
+function sq2quad(P) {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = P;
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  if (Math.abs(dx3) < 1e-9 && Math.abs(dy3) < 1e-9) return [x1 - x0, x3 - x0, x0, y1 - y0, y3 - y0, y0, 0, 0];
+  const dn = dx1 * dy2 - dx2 * dy1, g = (dx3 * dy2 - dx2 * dy3) / dn, h = (dx1 * dy3 - dx3 * dy1) / dn;
+  return [x1 - x0 + g * x1, x3 - x0 + h * x3, x0, y1 - y0 + g * y1, y3 - y0 + h * y3, y0, g, h];
+}
+// 四隅から、直したあとの大きさ（回転したあとの写真に対する割合）を決める：向かい合う辺の長さの平均
+function quadCr(q, RW, RH) {
+  const P = q.map(p => [p[0] * RW, p[1] * RH]), L = (a, b) => Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1]);
+  const w = (L(0, 1) + L(3, 2)) / 2, h = (L(0, 3) + L(1, 2)) / 2, xs = q.map(p => p[0]), ys = q.map(p => p[1]);
+  return { q, x: Math.min(...xs), y: Math.min(...ys), w: w / RW, h: h / RH };
+}
+function toJpeg(img, rot, max, q, cr) { return photoCanvas(img, rot, max, cr).toDataURL('image/jpeg', q); }
 // 送る形に：標準の画質（長い辺 2000px・0.5MB ほど）と一覧用の小さい写真
 function makePhoto(it) {
-  let q = 0.82, full = toJpeg(it.img, it.rot, 2000, q, it.cr);
-  while (full.length > 0.75e6 && q > 0.5) { q -= 0.1; full = toJpeg(it.img, it.rot, 2000, q, it.cr); }
+  const cv = photoCanvas(it.img, it.rot, 2000, it.cr);   // 台形を直すのは時間がかかるので1回だけ
+  let q = 0.82, full = cv.toDataURL('image/jpeg', q);
+  while (full.length > 0.75e6 && q > 0.5) { q -= 0.1; full = cv.toDataURL('image/jpeg', q); }
   return { full, thumb: toJpeg(it.img, it.rot, 480, 0.72, it.cr) };
 }
 async function fileItems(files) {
@@ -737,60 +781,98 @@ let cropEl = null;
 function cropPhoto(it) {
   if (!cropEl) {
     cropEl = document.createElement('div'); cropEl.className = 'crop';
-    cropEl.innerHTML = '<div class="ct">四隅を引っぱって、御朱印の紙の部分に合わせてください</div><div class="cst" id="cSt"><canvas id="cCv"></canvas><div class="cbx" id="cBx"><i class="ch" data-h="tl"></i><i class="ch" data-h="tr"></i><i class="ch" data-h="bl"></i><i class="ch" data-h="br"></i></div></div>'
+    cropEl.innerHTML = '<div class="ct" id="cT"></div><div class="cst" id="cSt"><canvas id="cCv"></canvas><div class="cbx" id="cBx"><i class="ch" data-h="tl"></i><i class="ch" data-h="tr"></i><i class="ch" data-h="bl"></i><i class="ch" data-h="br"></i></div><svg class="cq" id="cQ"></svg></div>'
+      + '<div class="cmode"><button type="button" id="cMr">長方形で切り抜く</button><button type="button" id="cMq">四隅を合わせて斜めを直す</button></div>'
       + '<div class="cbt"><button type="button" class="btn" id="cRot"><span class="ti ti-rotate-clockwise"></span> 回転</button><button type="button" class="btn" id="cAll"><span class="ti ti-maximize"></span> 全体に戻す</button></div>'
       + '<div class="cbt"><button type="button" class="btn" id="cNo">やめる</button><button type="button" class="btn pri" id="cOk">決める</button></div>';
     document.body.appendChild(cropEl);
   }
   return new Promise(done => {
-    let rot = it.rot || 0, R, dw, dh, drag = null;
-    const box = () => { const b = $('cBx').style; b.left = R.x + 'px'; b.top = R.y + 'px'; b.width = R.w + 'px'; b.height = R.h + 'px'; };
+    // R：長方形の枠（表示の px）。Q：四隅（左上・右上・右下・左下、表示の px）。quad：四隅の形か
+    let rot = it.rot || 0, R, Q, dw, dh, drag = null, quad = !!(it.cr && it.cr.q);
+    const full = () => [[0, 0], [dw, 0], [dw, dh], [0, dh]];
+    const show = () => {
+      $('cT').textContent = quad ? '四隅を御朱印の紙の角に合わせてください。斜めに撮った写真をまっすぐに直します' : '四隅を引っぱって、御朱印の紙の部分に合わせてください';
+      $('cMr').className = quad ? '' : 'on'; $('cMq').className = quad ? 'on' : '';
+      $('cBx').style.display = quad ? 'none' : ''; $('cQ').style.display = quad ? '' : 'none';
+      if (quad) {
+        const pts = Q.map(p => p[0] + ',' + p[1]).join(' '), big = 9999;
+        $('cQ').setAttribute('width', dw); $('cQ').setAttribute('height', dh);
+        $('cQ').innerHTML = '<path fill="rgba(0,0,0,.6)" fill-rule="evenodd" d="M' + -big + ',' + -big + 'H' + big + 'V' + big + 'H' + -big + 'Z M' + Q.map(p => p[0] + ',' + p[1]).join(' L') + 'Z"/>'
+          + '<polygon points="' + pts + '" fill="none" stroke="#fff" stroke-width="2"/>'
+          + Q.map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="11" fill="rgba(255,255,255,.25)" stroke="#fff" stroke-width="3"/>').join('');
+      } else { const b = $('cBx').style; b.left = R.x + 'px'; b.top = R.y + 'px'; b.width = R.w + 'px'; b.height = R.h + 'px'; }
+    };
     const draw = cr => {
       // 角のつまみが画面の外に出ないよう、まわりに少し余白をとる（iPhone の上下の切り欠きの分も）
-      const sw = Math.min(innerWidth - 56, 420), cs = getComputedStyle(cropEl), sh = Math.max(160, innerHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 200);
+      const sw = Math.min(innerWidth - 56, 420), cs = getComputedStyle(cropEl), sh = Math.max(160, innerHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 240);
       const r90 = rot % 180 !== 0, iw = r90 ? it.img.height : it.img.width, ih = r90 ? it.img.width : it.img.height, s = Math.min(sw / iw, sh / ih);
       dw = Math.round(iw * s); dh = Math.round(ih * s);
       const cv = $('cCv'), pr = window.devicePixelRatio || 1; cv.width = dw * pr; cv.height = dh * pr; cv.style.width = dw + 'px'; cv.style.height = dh + 'px';
       const x = cv.getContext('2d'); x.setTransform(pr, 0, 0, pr, 0, 0); x.translate(dw / 2, dh / 2); x.rotate(rot * Math.PI / 180);
       x.drawImage(it.img, -it.img.width * s / 2, -it.img.height * s / 2, it.img.width * s, it.img.height * s);
       $('cSt').style.width = dw + 'px'; $('cSt').style.height = dh + 'px';
-      R = cr ? { x: cr.x * dw, y: cr.y * dh, w: cr.w * dw, h: cr.h * dh } : { x: 0, y: 0, w: dw, h: dh }; box();
+      R = cr && !cr.q ? { x: cr.x * dw, y: cr.y * dh, w: cr.w * dw, h: cr.h * dh } : { x: 0, y: 0, w: dw, h: dh };
+      Q = cr && cr.q ? cr.q.map(p => [p[0] * dw, p[1] * dh]) : full();
+      show();
     };
     cropEl.classList.add('on'); draw(it.cr);
     const st = $('cSt'), MIN = 40;
+    const inQ = (px, py) => { let c = false; for (let i = 0, j = 3; i < 4; j = i++) { const [xi, yi] = Q[i], [xj, yj] = Q[j]; if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) c = !c; } return c; };
     // 押した場所に一番近い角をつかむ（44px 以内）。角の外側や写真のふちの外を押しても動かせるように、画面全体で受ける
     cropEl.onpointerdown = e => {
       if (e.target.closest('button')) return;
       const r = st.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
-      const cs = { tl: [R.x, R.y], tr: [R.x + R.w, R.y], bl: [R.x, R.y + R.h], br: [R.x + R.w, R.y + R.h] };
+      const cs = quad ? { 0: Q[0], 1: Q[1], 2: Q[2], 3: Q[3] } : { tl: [R.x, R.y], tr: [R.x + R.w, R.y], bl: [R.x, R.y + R.h], br: [R.x + R.w, R.y + R.h] };
       let h = '', best = 44;
       for (const k in cs) { const d = Math.hypot(px - cs[k][0], py - cs[k][1]); if (d < best) { best = d; h = k; } }
-      if (!h) { if (px >= R.x && px <= R.x + R.w && py >= R.y && py <= R.y + R.h) h = 'm'; else return; }
-      e.preventDefault(); drag = { h, x: e.clientX, y: e.clientY, r: Object.assign({}, R) };
+      if (!h) { if (quad ? inQ(px, py) : px >= R.x && px <= R.x + R.w && py >= R.y && py <= R.y + R.h) h = 'm'; else return; }
+      e.preventDefault(); drag = { h, x: e.clientX, y: e.clientY, r: Object.assign({}, R), q: Q.map(p => p.slice()) };
       try { cropEl.setPointerCapture(e.pointerId); } catch (_) { }
     };
     cropEl.onpointermove = e => {
       if (!drag) return;
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y, o = drag.r;
-      if (drag.h === 'm') R = { x: Math.max(0, Math.min(dw - o.w, o.x + dx)), y: Math.max(0, Math.min(dh - o.h, o.y + dy)), w: o.w, h: o.h };
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y, o = drag.r, cl = (v, a, b) => Math.max(a, Math.min(b, v));
+      if (quad) {
+        if (drag.h === 'm') {
+          const xs = drag.q.map(p => p[0]), ys = drag.q.map(p => p[1]);
+          const mx = cl(dx, -Math.min(...xs), dw - Math.max(...xs)), my = cl(dy, -Math.min(...ys), dh - Math.max(...ys));
+          Q = drag.q.map(p => [p[0] + mx, p[1] + my]);
+        } else { const i = +drag.h; Q = drag.q.map(p => p.slice()); Q[i] = [cl(drag.q[i][0] + dx, 0, dw), cl(drag.q[i][1] + dy, 0, dh)]; }
+      } else if (drag.h === 'm') R = { x: cl(o.x + dx, 0, dw - o.w), y: cl(o.y + dy, 0, dh - o.h), w: o.w, h: o.h };
       else {
         let l = o.x, t = o.y, rr = o.x + o.w, bb = o.y + o.h;
         if (drag.h[1] === 'l') l = Math.max(0, Math.min(rr - MIN, l + dx)); else rr = Math.min(dw, Math.max(l + MIN, rr + dx));
         if (drag.h[0] === 't') t = Math.max(0, Math.min(bb - MIN, t + dy)); else bb = Math.min(dh, Math.max(t + MIN, bb + dy));
         R = { x: l, y: t, w: rr - l, h: bb - t };
       }
-      box();
+      show();
     };
     cropEl.onpointerup = cropEl.onpointercancel = () => { drag = null; };
+    // 形を切り替えるときは、今の枠をそのまま引きつぐ
+    $('cMr').onclick = () => { if (!quad) return; const xs = Q.map(p => p[0]), ys = Q.map(p => p[1]); R = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }; quad = false; show(); };
+    $('cMq').onclick = () => { if (quad) return; Q = [[R.x, R.y], [R.x + R.w, R.y], [R.x + R.w, R.y + R.h], [R.x, R.y + R.h]]; quad = true; show(); };
     $('cRot').onclick = () => { rot = (rot + 90) % 360; draw(null); };
-    $('cAll').onclick = () => { R = { x: 0, y: 0, w: dw, h: dh }; box(); };
+    $('cAll').onclick = () => { R = { x: 0, y: 0, w: dw, h: dh }; Q = full(); show(); };
     const end = v => { cropEl.classList.remove('on'); done(v); };
     $('cNo').onclick = () => end(false);
     $('cOk').onclick = () => {
-      const cr = { x: R.x / dw, y: R.y / dh, w: R.w / dw, h: R.h / dh };
-      const all = cr.x < 0.005 && cr.y < 0.005 && cr.w > 0.99 && cr.h > 0.99;
-      if (rot === (it.rot || 0) && (all ? !it.cr : it.cr && ['x', 'y', 'w', 'h'].every(k => Math.abs(it.cr[k] - cr[k]) < 0.002))) { end(false); return; }
-      it.rot = rot; it.cr = all ? null : cr; end(true);
+      let cr;
+      // 四隅がほぼ長方形のままなら、長方形の切り抜きとして扱う（直す計算をしない）
+      const rectQ = Math.abs(Q[0][1] - Q[1][1]) < 2 && Math.abs(Q[3][1] - Q[2][1]) < 2 && Math.abs(Q[0][0] - Q[3][0]) < 2 && Math.abs(Q[1][0] - Q[2][0]) < 2;
+      if (quad && !rectQ) {
+        const xs = Q.map(p => p[0]), ys = Q.map(p => p[1]);
+        if (Math.max(...xs) - Math.min(...xs) < MIN || Math.max(...ys) - Math.min(...ys) < MIN) { toast('四隅をもう少し広げてください'); return; }
+        const r90 = rot % 180 !== 0, RW = r90 ? it.img.height : it.img.width, RH = r90 ? it.img.width : it.img.height;
+        cr = quadCr(Q.map(p => [p[0] / dw, p[1] / dh]), RW, RH);
+      } else {
+        const b = quad ? { x: Q[0][0], y: Q[0][1], w: Q[1][0] - Q[0][0], h: Q[3][1] - Q[0][1] } : R;
+        cr = { x: b.x / dw, y: b.y / dh, w: b.w / dw, h: b.h / dh };
+        if (cr.x < 0.005 && cr.y < 0.005 && cr.w > 0.99 && cr.h > 0.99) cr = null;
+      }
+      const same = (a, b) => !a && !b || a && b && !a.q === !b.q && (a.q ? a.q.every((p, i) => Math.abs(p[0] - b.q[i][0]) < 0.002 && Math.abs(p[1] - b.q[i][1]) < 0.002) : ['x', 'y', 'w', 'h'].every(k => Math.abs(a[k] - b[k]) < 0.002));
+      if (rot === (it.rot || 0) && same(it.cr, cr)) { end(false); return; }
+      it.rot = rot; it.cr = cr; end(true);
     };
   });
 }
