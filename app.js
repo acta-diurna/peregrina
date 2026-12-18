@@ -746,7 +746,8 @@ function cropPhoto(it) {
     let rot = it.rot || 0, R, dw, dh, drag = null;
     const box = () => { const b = $('cBx').style; b.left = R.x + 'px'; b.top = R.y + 'px'; b.width = R.w + 'px'; b.height = R.h + 'px'; };
     const draw = cr => {
-      const sw = Math.min(innerWidth - 32, 420), sh = Math.max(160, innerHeight - 230);
+      // 角のつまみが画面の外に出ないよう、まわりに少し余白をとる（iPhone の上下の切り欠きの分も）
+      const sw = Math.min(innerWidth - 56, 420), cs = getComputedStyle(cropEl), sh = Math.max(160, innerHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 200);
       const r90 = rot % 180 !== 0, iw = r90 ? it.img.height : it.img.width, ih = r90 ? it.img.width : it.img.height, s = Math.min(sw / iw, sh / ih);
       dw = Math.round(iw * s); dh = Math.round(ih * s);
       const cv = $('cCv'), pr = window.devicePixelRatio || 1; cv.width = dw * pr; cv.height = dh * pr; cv.style.width = dw + 'px'; cv.style.height = dh + 'px';
@@ -757,8 +758,18 @@ function cropPhoto(it) {
     };
     cropEl.classList.add('on'); draw(it.cr);
     const st = $('cSt'), MIN = 40;
-    st.onpointerdown = e => { const h = e.target.closest('[data-h]'); if (!h && !e.target.closest('#cBx')) return; e.preventDefault(); drag = { h: h ? h.dataset.h : 'm', x: e.clientX, y: e.clientY, r: Object.assign({}, R) }; try { st.setPointerCapture(e.pointerId); } catch (_) { } };
-    st.onpointermove = e => {
+    // 押した場所に一番近い角をつかむ（44px 以内）。角の外側や写真のふちの外を押しても動かせるように、画面全体で受ける
+    cropEl.onpointerdown = e => {
+      if (e.target.closest('button')) return;
+      const r = st.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+      const cs = { tl: [R.x, R.y], tr: [R.x + R.w, R.y], bl: [R.x, R.y + R.h], br: [R.x + R.w, R.y + R.h] };
+      let h = '', best = 44;
+      for (const k in cs) { const d = Math.hypot(px - cs[k][0], py - cs[k][1]); if (d < best) { best = d; h = k; } }
+      if (!h) { if (px >= R.x && px <= R.x + R.w && py >= R.y && py <= R.y + R.h) h = 'm'; else return; }
+      e.preventDefault(); drag = { h, x: e.clientX, y: e.clientY, r: Object.assign({}, R) };
+      try { cropEl.setPointerCapture(e.pointerId); } catch (_) { }
+    };
+    cropEl.onpointermove = e => {
       if (!drag) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y, o = drag.r;
       if (drag.h === 'm') R = { x: Math.max(0, Math.min(dw - o.w, o.x + dx)), y: Math.max(0, Math.min(dh - o.h, o.y + dy)), w: o.w, h: o.h };
@@ -770,7 +781,7 @@ function cropPhoto(it) {
       }
       box();
     };
-    st.onpointerup = st.onpointercancel = () => { drag = null; };
+    cropEl.onpointerup = cropEl.onpointercancel = () => { drag = null; };
     $('cRot').onclick = () => { rot = (rot + 90) % 360; draw(null); };
     $('cAll').onclick = () => { R = { x: 0, y: 0, w: dw, h: dh }; box(); };
     const end = v => { cropEl.classList.remove('on'); done(v); };
