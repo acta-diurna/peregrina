@@ -1520,7 +1520,8 @@ const keepScroll = fn => { const y = window.scrollY; fn(); window.scrollTo(0, y)
 const rerender = () => { if ($('s-add').classList.contains('on') && !$('bulkBody').hidden) keepScroll(renderBulk); };
 
 // 写真を足す：撮影日と位置を読んで、同じ撮影日で 300m 以内の写真を1回の参拝にまとめる（位置がない写真は撮影日だけで）
-async function bulkAdd(files) {
+// into：そのカード（参拝）に足す。なければ撮影日と場所で、今あるカードか新しいカードにまとめる
+async function bulkAdd(files, into) {
   if (!files.length) return;
   const add = [], st = $('bkLoad');
   for (const [i, f] of files.entries()) {
@@ -1534,14 +1535,25 @@ async function bulkAdd(files) {
     autoTwo(p); add.push(p);
   }
   BK.ph.push(...add);
-  const gs = [];
-  if (BK.preset && shById(BK.preset)) {   // 寺社のページから：選んだ写真は全部その寺社の1回の参拝
+  const gs = [], near = [];
+  let joined = 0;
+  if (into != null && BK.gs[into]) {   // 「この参拝に写真を足す」
+    const g = BK.gs[into]; g.ids.push(...add.map(p => p.id)); joined = add.length;
+    if (!g.shot) { const sh = add.find(p => p.shot); if (sh) g.shot = sh.shot; }
+    BK.preset = null;
+  } else if (BK.preset && shById(BK.preset)) {   // 寺社のページから：選んだ写真は全部その寺社の1回の参拝
     const sh = add.find(p => p.shot), here = add.find(p => p.lat != null) || {};
     if (add.length) gs.push({ ids: add.map(p => p.id), shot: sh ? sh.shot : '', lat: here.lat, lon: here.lon, sh: { id: BK.preset }, src: 'saved', d: sh ? sh.shot : today(), cands: null, ui: newUi() });
     BK.preset = null;
   } else add.forEach(p => {
-    const g = p.shot ? gs.find(x => x.shot === p.shot && ((p.lat == null && x.lat == null) || (p.lat != null && x.lat != null && meters(p, x) < 300))) : null;
-    if (g) g.ids.push(p.id);
+    // 同じ参拝：撮影日が同じで、場所がわからないか 300m 以内。撮影日のない写真は、撮影日のない一番新しいカードへ
+    //（別の日に同じ寺社へ行ったときは撮影日が違うので、別の参拝になる）
+    const all = BK.gs.concat(gs).reverse();
+    const g = p.shot ? all.find(x => x.shot === p.shot && (p.lat == null || x.lat == null || meters(p, x) < 300)) : all.find(x => !x.shot);
+    if (g) {
+      g.ids.push(p.id);
+      if (!gs.includes(g)) { joined++; if (g.lat == null && p.lat != null && !g.sh) { g.lat = p.lat; g.lon = p.lon; near.push(g); } }
+    }
     else gs.push({ ids: [p.id], shot: p.shot, lat: p.lat, lon: p.lon, sh: null, src: '', d: p.shot && p.shot <= today() ? p.shot : '', cands: null, ui: newUi() });
   });
   // 位置のない写真で、今日撮ったか撮影日がわからないもの：その場で記録していると考えて、今の場所から近くの寺社を探す
@@ -1554,8 +1566,9 @@ async function bulkAdd(files) {
   }
   BK.gs.push(...gs);
   bkStore(); keepScroll(renderBulk);
-  if (gs.length > 1) toast('写真 ' + add.length + '枚を ' + gs.length + '回の参拝にまとめました');
-  for (const g of gs.filter(x => x.lat != null && !x.sh)) await findNear(g);
+  if (joined && !gs.length) toast(into != null || BK.gs.length === 1 ? '写真 ' + joined + '枚を、この参拝に足しました' : BK.gs.length > 1 ? '写真 ' + joined + '枚を、同じ日の参拝に足しました' : '写真 ' + joined + '枚を、この参拝に足しました');
+  else if (gs.length > 1 || joined) toast('写真 ' + add.length + '枚を ' + (joined ? '今の参拝と ' : '') + gs.length + '回の参拝にまとめました');
+  for (const g of near.concat(gs.filter(x => x.lat != null && !x.sh))) await findNear(g);
 }
 // 近くの寺社：保存した寺社（250m 以内）と OpenStreetMap。200m 以内に見つかれば、その寺社と撮影日を入れておく
 async function findNear(g) {
@@ -1594,6 +1607,12 @@ function autoTwo(p) {
   const r = ((p.rot % 360) + 360) % 360, k = p.cr || { w: 1, h: 1 }, w = (r % 180 ? p.h : p.w) * k.w, h = (r % 180 ? p.w : p.h) * k.h;
   p.two = w > h * 1.15;
 }
+// このカードの寺社と参拝日が、もう保存した参拝と同じなら、その参拝（保存するとそこへ足す）
+function sameVisit(g) {
+  if (!g.sh || !g.d || !D) return null;
+  const sv = g.sh.id ? shById(g.sh.id) : savedOf(g.sh.cand);
+  return sv ? D.visits.find(v => v.s === sv.id && v.d === g.d) || null : null;
+}
 function cardHtml(g, gi) {
   const u = g.ui = g.ui || newUi(), need = gNeed(g);
   const selHere = BK.sel && g.ids.includes(BK.sel), sp = selHere ? bkPh(BK.sel) : null;
@@ -1616,13 +1635,14 @@ function cardHtml(g, gi) {
     <p class="note" style="margin-top:6px">境内などの写真や見開きの御朱印は、上の写真を押して選ぶと切り替えられます（横長の写真は最初から見開きにしています）。</p></div>` : '';
   return `<div class="bcard${need ? ' need' : ''}">
   <div class="bhead"><span>${BK.gs.length > 1 ? '参拝 ' + (gi + 1) + '・' : ''}御朱印 ${nG}体${nP ? '・境内などの写真 ' + nP + '枚' : ''}</span>${need ? '<span class="need-tag">要確認</span>' : '<span class="ok-tag">OK</span>'}</div>
-  <div class="bth">${g.ids.map(id => bulkThumb(bkPh(id))).join('')}</div>
+  <div class="bth">${g.ids.map(id => bulkThumb(bkPh(id))).join('')}<label class="badd" aria-label="この参拝に写真を足す"><span class="ti ti-plus"></span><small>足す</small><input type="file" accept="image/*" multiple data-badd="${gi}"></label></div>
   ${sp ? `<div class="bact"><button type="button" class="dirb" data-bcrop="1"><span class="ti ti-crop"></span> 切り抜く</button><button type="button" class="dirb" data-brot="1"><span class="ti ti-rotate-clockwise"></span> 回転</button><button type="button" class="dirb" data-bkind="1"><span class="ti ti-${isG(sp) ? 'photo' : 'stamp'}"></span> ${isG(sp) ? '境内などの写真にする' : '御朱印にする'}</button>${isG(sp) ? `<button type="button" class="dirb" data-btwo="1"><span class="ti ti-book-2"></span> ${sp.two ? '見開きをやめる（1ページ）' : '見開きにする（2ページ分）'}</button>` : ''}${g.ids.length > 1 ? '<button type="button" class="dirb" data-bout="1"><span class="ti ti-arrows-split"></span> 別の参拝に分ける</button>' : ''}<button type="button" class="dirb" data-bdel="1"><span class="ti ti-x"></span> この写真を外す</button></div>` : ''}
   <label style="display:block;font-size:12px;color:var(--mute);margin-top:8px">寺社${u.near ? '（近くの寺社を探しています…）' : g.cands && g.cands.length ? '（近くの寺社）' : ''}</label>
   ${cands}${shBox}
   <label style="display:block;font-size:12px;color:var(--mute);margin-top:10px" for="bd${gi}">参拝日</label>
   <div class="fm"><input type="date" id="bd${gi}" data-bd="${gi}" value="${g.d}" max="${today()}"></div>
   <div style="font-size:12px;color:var(--mute);margin-top:4px">${g.d ? wdate(g.d) : ''}${dNote}</div>
+  ${sameVisit(g) ? `<div class="note" style="margin-top:6px;color:var(--acc)"><span class="ti ti-link"></span> この日の参拝はもう記録してあります（御朱印 ${(sameVisit(g).g || []).length}体）。保存すると、その参拝に足します。別の日なら参拝日を直してください。</div>` : ''}
   ${shotBtn || todayBtn ? `<div class="bact">${todayBtn}${shotBtn}</div>` : ''}
   <button type="button" class="lnk" data-bmore="${gi}" style="margin-top:6px">${g.more ? 'くわしい入力を閉じる' : 'くわしく入れる（初穂料・メモ）'}</button>${more}
   ${g.ids.length > 1 || gi < BK.gs.length - 1 || (BK.sel && !selHere) ? `<div class="bact">${g.ids.length > 1 ? `<button type="button" class="dirb" data-bsplit="${gi}"><span class="ti ti-arrows-split"></span> 1枚ずつ別の参拝に分ける</button>` : ''}${gi < BK.gs.length - 1 ? `<button type="button" class="dirb" data-bmerge="${gi}"><span class="ti ti-arrows-join"></span> 次の参拝とくっつける</button>` : ''}${BK.sel && !selHere ? `<button type="button" class="dirb" data-bmove="${gi}" style="border-color:var(--acc);color:var(--acc)"><span class="ti ti-arrow-move-down"></span> 選んだ写真をここへ移す</button>` : ''}</div>` : ''}
@@ -1653,7 +1673,7 @@ function renderBulk() {
     $('bulkBody').innerHTML = H + `${BK.gs.length > 1 ? `<p style="font-size:14px;margin:8px 0 0">写真 ${BK.ph.length}枚を <b>${BK.gs.length}回の参拝</b>にまとめました。</p>` : ''}
     <p class="note" style="margin-top:4px">寺社と参拝日を確かめてください。写真を押して選ぶと、切り抜き・回転・境内などの写真にする・見開きにするなどができます。横長の写真は見開きの御朱印にしています。</p>
     ${BK.gs.map(cardHtml).join('')}
-    <div style="margin-top:12px">${pick('bkMore', '写真を足す', false)}<span class="note" id="bkLoad" style="display:block;margin-top:6px"></span></div>
+    <div style="margin-top:12px">${pick('bkMore', 'ほかの参拝の写真を足す', false)}<p class="note" style="margin:6px 0 0">同じ参拝の写真は、カードの「＋足す」から。ここから足した写真も、撮影日が同じなら同じ参拝にまとめます。</p><span class="note" id="bkLoad" style="display:block;margin-top:6px"></span></div>
     <div class="bulkbar">
      <div class="setrow" style="padding-top:0"><div>入れる御朱印帳<small>${b ? (fp.length ? (b.ord !== 'hand' ? '参拝日順に自動で並べます（空き ' + fp.length + 'ページ）' : '参拝日の古い順に ' + fp[0] + 'ページ目から並べます（空き ' + fp.length + 'ページ）') : '空きページがありません') : '御朱印帳を選んでください'}</small></div><select id="bkBook" aria-label="入れる御朱印帳">${D && D.books.length ? '' : '<option value="">（まだありません）</option>'}${bookOpts(BK.book)}</select></div>
      ${need && ok.length ? `<p style="font-size:13px;color:var(--mute);margin:8px 0">要確認の ${need}件は下書きに残り、あとで続きから確かめられます。</p>` : '<div style="height:8px"></div>'}
@@ -1681,6 +1701,7 @@ $('bulkBody').addEventListener('input', e => { const t = e.target; if (t.dataset
 $('bulkBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.bqi != null) { e.preventDefault(); bSearch(+e.target.dataset.bqi); } });
 $('bulkBody').addEventListener('change', e => {
   const t = e.target;
+  if (t.dataset.badd != null) { bulkAdd([...t.files], +t.dataset.badd); t.value = ''; return; }
   // 参拝日：iPhone はカレンダーを回している途中にも change が来る。描き直すとカレンダーが閉じて勝手に決まってしまうので、入力欄から離れてから描き直す
   if (t.dataset.bd != null) { BK.gs[+t.dataset.bd].d = t.value; bkStore(); if (document.activeElement === t) bdLater = true; else rerender(); }
   if (t.id === 'bkBook') {
@@ -1773,7 +1794,8 @@ async function bulkSave() {
         if (isG(p)) gg.push({ b: b.id, p: plan.get(p.id), two: !!p.two, fee, img: p.up, ex: [] }); else ph.push(p.up);
       }
       lb('記録を保存しています');
-      const r = await call('saveVisit', { s: sid, d: g.d, t: '', m: (g.m || '').trim(), ph, g: gg });
+      const same = D.visits.find(v => v.s === sid && v.d === g.d);
+      const r = await call('saveVisit', same ? { id: same.id, add: true, s: sid, d: g.d, m: (g.m || '').trim(), ph, g: gg } : { s: sid, d: g.d, t: '', m: (g.m || '').trim(), ph, g: gg });
       D = r.data; cache(); full.push(...(r.full || [])); saved++; if (!firstV && gg.length) firstV = r.visit.id;
       BK.gs = BK.gs.filter(x => x !== g); BK.ph = BK.ph.filter(x => !g.ids.includes(x.id)); bkStore();
     }

@@ -365,3 +365,7 @@ html.iosf[data-skin^=d] .tabs{margin-bottom:calc(10px + max(env(safe-area-inset-
 /* 記録するタブの保存ボタンの帯：下のタブの上に止める */
 #s-add .bulkbar{bottom:calc(58px + env(safe-area-inset-bottom,0px));padding-bottom:10px;z-index:4}
 #bulkBody[hidden],#addForm[hidden]{display:none}
+
+.bth .badd{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;flex:0 0 60px;aspect-ratio:11/16;border:1.5px dashed var(--line);border-radius:8px;color:var(--acc);font-size:20px;cursor:pointer}
+.bth .badd small{font-size:11px;color:var(--mute)}
+.bth .badd input{position:absolute;inset:0;opacity:0;cursor:pointer}
