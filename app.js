@@ -680,18 +680,21 @@ async function loadImg(file) {
   try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); }
   catch (e) { return await new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ng(new Error('この写真は読み込めませんでした')); i.src = URL.createObjectURL(file); }); }
 }
-function toJpeg(img, rot, max, q) {
-  const s = Math.min(1, max / Math.max(img.width, img.height)), w = Math.round(img.width * s), h = Math.round(img.height * s);
-  const r = ((rot % 360) + 360) % 360, c = document.createElement('canvas');
-  c.width = r % 180 ? h : w; c.height = r % 180 ? w : h;
-  const x = c.getContext('2d'); x.translate(c.width / 2, c.height / 2); x.rotate(r * Math.PI / 180); x.drawImage(img, -w / 2, -h / 2, w, h);
+// cr：切り抜く範囲（回転したあとの写真に対する割合 {x, y, w, h}）。なければ全体
+function toJpeg(img, rot, max, q, cr) {
+  const r = ((rot % 360) + 360) % 360, RW = r % 180 ? img.height : img.width, RH = r % 180 ? img.width : img.height;
+  const k = cr || { x: 0, y: 0, w: 1, h: 1 }, cw = k.w * RW, ch = k.h * RH;
+  const s = Math.min(1, max / Math.max(cw, ch)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(cw * s)); c.height = Math.max(1, Math.round(ch * s));
+  const x = c.getContext('2d'); x.translate(-k.x * RW * s + RW * s / 2, -k.y * RH * s + RH * s / 2); x.rotate(r * Math.PI / 180);
+  x.drawImage(img, -img.width * s / 2, -img.height * s / 2, img.width * s, img.height * s);
   return c.toDataURL('image/jpeg', q);
 }
 // 送る形に：標準の画質（長い辺 2000px・0.5MB ほど）と一覧用の小さい写真
 function makePhoto(it) {
-  let q = 0.82, full = toJpeg(it.img, it.rot, 2000, q);
-  while (full.length > 0.75e6 && q > 0.5) { q -= 0.1; full = toJpeg(it.img, it.rot, 2000, q); }
-  return { full, thumb: toJpeg(it.img, it.rot, 480, 0.72) };
+  let q = 0.82, full = toJpeg(it.img, it.rot, 2000, q, it.cr);
+  while (full.length > 0.75e6 && q > 0.5) { q -= 0.1; full = toJpeg(it.img, it.rot, 2000, q, it.cr); }
+  return { full, thumb: toJpeg(it.img, it.rot, 480, 0.72, it.cr) };
 }
 async function fileItems(files) {
   const out = [];
@@ -709,7 +712,7 @@ async function upload(it) {
 const rotStyle = r => r ? ` style="transform:rotate(${r}deg) scale(${r % 180 ? 0.69 : 1})"` : '';
 // 保存してある写真を、入力中の写真と同じ形にする（送り直さない。回転したときだけ大きい写真を読んで作り直す）
 const oldItem = x => ({ src: x, up: x, url: '', rot: 0, img: null });
-const phImg = (it, alt) => `<img ${it.url ? `src="${it.url}"` : `data-pid="${esc(it.src.t)}"`} alt="${alt}"${rotStyle(it.rot)}>`;
+const phImg = (it, alt) => it.prev ? `<img src="${it.prev}" alt="${alt}">` : `<img ${it.url ? `src="${it.url}"` : `data-pid="${esc(it.src.t)}"`} alt="${alt}"${rotStyle(it.rot)}>`;
 // 大きい写真（詳細・回転のとき）。端末に取っておく
 async function fullPhoto(f) {
   if (MEM[f]) return MEM[f];
@@ -726,7 +729,65 @@ async function ensureImg(it) {
   if (!u) throw new Error('写真を読み込めませんでした');
   it.img = await urlImg(u);
 }
-async function turn(it) { await ensureImg(it); it.rot = (it.rot + 90) % 360; it.up = null; }
+async function turn(it) { await ensureImg(it); it.rot = (it.rot + 90) % 360; it.up = null; it.cr = null; it.prev = null; }
+// 切り抜く：写真の上に枠を出し、四隅か枠の中を引っぱって紙の部分に合わせる。決めたら true
+let cropEl = null;
+function cropPhoto(it) {
+  if (!cropEl) {
+    cropEl = document.createElement('div'); cropEl.className = 'crop';
+    cropEl.innerHTML = '<div class="ct">四隅を引っぱって、御朱印の紙の部分に合わせてください</div><div class="cst" id="cSt"><canvas id="cCv"></canvas><div class="cbx" id="cBx"><i class="ch" data-h="tl"></i><i class="ch" data-h="tr"></i><i class="ch" data-h="bl"></i><i class="ch" data-h="br"></i></div></div>'
+      + '<div class="cbt"><button type="button" class="btn" id="cRot"><span class="ti ti-rotate-clockwise"></span> 回転</button><button type="button" class="btn" id="cAll"><span class="ti ti-maximize"></span> 全体に戻す</button></div>'
+      + '<div class="cbt"><button type="button" class="btn" id="cNo">やめる</button><button type="button" class="btn pri" id="cOk">決める</button></div>';
+    document.body.appendChild(cropEl);
+  }
+  return new Promise(done => {
+    let rot = it.rot || 0, R, dw, dh, drag = null;
+    const box = () => { const b = $('cBx').style; b.left = R.x + 'px'; b.top = R.y + 'px'; b.width = R.w + 'px'; b.height = R.h + 'px'; };
+    const draw = cr => {
+      const sw = Math.min(innerWidth - 32, 420), sh = Math.max(160, innerHeight - 230);
+      const r90 = rot % 180 !== 0, iw = r90 ? it.img.height : it.img.width, ih = r90 ? it.img.width : it.img.height, s = Math.min(sw / iw, sh / ih);
+      dw = Math.round(iw * s); dh = Math.round(ih * s);
+      const cv = $('cCv'), pr = window.devicePixelRatio || 1; cv.width = dw * pr; cv.height = dh * pr; cv.style.width = dw + 'px'; cv.style.height = dh + 'px';
+      const x = cv.getContext('2d'); x.setTransform(pr, 0, 0, pr, 0, 0); x.translate(dw / 2, dh / 2); x.rotate(rot * Math.PI / 180);
+      x.drawImage(it.img, -it.img.width * s / 2, -it.img.height * s / 2, it.img.width * s, it.img.height * s);
+      $('cSt').style.width = dw + 'px'; $('cSt').style.height = dh + 'px';
+      R = cr ? { x: cr.x * dw, y: cr.y * dh, w: cr.w * dw, h: cr.h * dh } : { x: 0, y: 0, w: dw, h: dh }; box();
+    };
+    cropEl.classList.add('on'); draw(it.cr);
+    const st = $('cSt'), MIN = 40;
+    st.onpointerdown = e => { const h = e.target.closest('[data-h]'); if (!h && !e.target.closest('#cBx')) return; e.preventDefault(); drag = { h: h ? h.dataset.h : 'm', x: e.clientX, y: e.clientY, r: Object.assign({}, R) }; try { st.setPointerCapture(e.pointerId); } catch (_) { } };
+    st.onpointermove = e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y, o = drag.r;
+      if (drag.h === 'm') R = { x: Math.max(0, Math.min(dw - o.w, o.x + dx)), y: Math.max(0, Math.min(dh - o.h, o.y + dy)), w: o.w, h: o.h };
+      else {
+        let l = o.x, t = o.y, rr = o.x + o.w, bb = o.y + o.h;
+        if (drag.h[1] === 'l') l = Math.max(0, Math.min(rr - MIN, l + dx)); else rr = Math.min(dw, Math.max(l + MIN, rr + dx));
+        if (drag.h[0] === 't') t = Math.max(0, Math.min(bb - MIN, t + dy)); else bb = Math.min(dh, Math.max(t + MIN, bb + dy));
+        R = { x: l, y: t, w: rr - l, h: bb - t };
+      }
+      box();
+    };
+    st.onpointerup = st.onpointercancel = () => { drag = null; };
+    $('cRot').onclick = () => { rot = (rot + 90) % 360; draw(null); };
+    $('cAll').onclick = () => { R = { x: 0, y: 0, w: dw, h: dh }; box(); };
+    const end = v => { cropEl.classList.remove('on'); done(v); };
+    $('cNo').onclick = () => end(false);
+    $('cOk').onclick = () => {
+      const cr = { x: R.x / dw, y: R.y / dh, w: R.w / dw, h: R.h / dh };
+      const all = cr.x < 0.005 && cr.y < 0.005 && cr.w > 0.99 && cr.h > 0.99;
+      if (rot === (it.rot || 0) && (all ? !it.cr : it.cr && ['x', 'y', 'w', 'h'].every(k => Math.abs(it.cr[k] - cr[k]) < 0.002))) { end(false); return; }
+      it.rot = rot; it.cr = all ? null : cr; end(true);
+    };
+  });
+}
+// 入力中の写真（記録・編集）を切り抜く。変えたら送り直す
+async function cropItem(it) {
+  await ensureImg(it);
+  if (!(await cropPhoto(it))) return false;
+  it.up = null; it.prev = it.cr ? toJpeg(it.img, it.rot, 480, 0.8, it.cr) : null;
+  return true;
+}
 // 写真を大きく見る
 function viewPhoto(t, f) {
   $('phvImg').src = MEM[t] || ''; $('phvMsg').textContent = '読み込んでいます…'; $('phv').classList.add('on');
@@ -948,7 +1009,7 @@ function editG(id) {
   $('editBody').innerHTML = `<div class="ovh"><button class="ib" id="egBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">御朱印を編集</div></div>
   <form class="fm" id="egForm" novalidate>
   <div class="src" style="margin:4px 0 0">${esc(s.n)}・${dmain(v.d)}</div>
-  <div class="gcard"><div><div class="ph" id="egPh"></div><button type="button" class="dirb" id="egRot" style="width:100%;margin-top:6px"><span class="ti ti-rotate-clockwise"></span> 回転</button></div>
+  <div class="gcard"><div><div class="ph" id="egPh"></div><button type="button" class="dirb" id="egCrop" style="width:100%;margin-top:6px"><span class="ti ti-crop"></span> 切り抜く</button><button type="button" class="dirb" id="egRot" style="width:100%;margin-top:6px"><span class="ti ti-rotate-clockwise"></span> 回転</button></div>
   <div><div style="font-size:13px;color:var(--mute)">写真を押すと差し替えられます</div><div style="font-size:13px;color:var(--mute);margin-top:10px">追加の写真</div><div class="exs" id="egEx"></div></div></div>
   <div class="g2"><div><label for="egB">御朱印帳</label><select id="egB">${B.map(b => `<option value="${esc(b.id)}"${b.id === g.b ? ' selected' : ''}>${esc(b.n)}${b.st === '満帳' ? '（満帳）' : ''}</option>`).join('')}</select></div><div><label for="egP">ページ</label><input id="egP" type="number" min="1" inputmode="numeric" value="${g.p}"></div></div>
   <div class="src" id="egPN"></div>
@@ -965,7 +1026,7 @@ function editG(id) {
   const close = () => $('ovEdit').classList.remove('on');
   const drawPh = () => {
     $('egPh').innerHTML = (E.img ? phImg(E.img, '御朱印の写真') : '<span class="ti ti-camera"></span>') + '<input type="file" accept="image/*" id="egImg" aria-label="写真を差し替える">';
-    $('egRot').hidden = !E.img;
+    $('egRot').hidden = $('egCrop').hidden = !E.img;
     $('egImg').onchange = async e => { const it = (await fileItems([...e.target.files]))[0]; if (it) { E.img = it; drawPh(); } };
     fillPhotos($('egPh'));
   };
@@ -983,6 +1044,7 @@ function editG(id) {
   drawPh(); drawEx(); pn();
   $('ovEdit').classList.add('on'); $('ovEdit').scrollTop = 0;
   $('egBack').onclick = close;
+  $('egCrop').onclick = async () => { const b = $('egCrop'); b.disabled = true; try { if (await cropItem(E.img)) drawPh(); } catch (err) { if (err.message !== 'AUTH') toast(msgOf(err)); } finally { b.disabled = false; } };
   $('egRot').onclick = async () => { const b = $('egRot'); b.disabled = true; try { await turn(E.img); drawPh(); } catch (err) { if (err.message !== 'AUTH') toast(msgOf(err)); } finally { b.disabled = false; } };
   $('egEx').onclick = e => { const b = e.target.closest('[data-exx]'); if (b) { E.ex.splice(+b.dataset.exx, 1); drawEx(); } };
   $('egB').onchange = () => {
@@ -1206,7 +1268,7 @@ function bookOpts(sel) {
 }
 function renderRows() {
   $('noG').hidden = !AF.rows.length;
-  $('gList').innerHTML = AF.rows.length ? AF.rows.map((r, k) => `<div class="gcard"><div><div class="ph">${r.img ? phImg(r.img, '選んだ御朱印の写真') : '<span class="ti ti-camera"></span>'}<input type="file" accept="image/*" data-gi="${k}" aria-label="御朱印の写真を選ぶ"></div>${r.img ? `<button type="button" class="dirb" data-rot="${k}" style="width:100%;margin-top:6px"><span class="ti ti-rotate-clockwise"></span> 回転</button>` : ''}</div>
+  $('gList').innerHTML = AF.rows.length ? AF.rows.map((r, k) => `<div class="gcard"><div><div class="ph">${r.img ? phImg(r.img, '選んだ御朱印の写真') : '<span class="ti ti-camera"></span>'}<input type="file" accept="image/*" data-gi="${k}" aria-label="御朱印の写真を選ぶ"></div>${r.img ? `<button type="button" class="dirb" data-crop="${k}" style="width:100%;margin-top:6px"><span class="ti ti-crop"></span> 切り抜く</button><button type="button" class="dirb" data-rot="${k}" style="width:100%;margin-top:6px"><span class="ti ti-rotate-clockwise"></span> 回転</button>` : ''}</div>
     <div><div class="g2"><div><label for="gb${k}" style="margin-top:0">御朱印帳</label><select id="gb${k}" data-gb="${k}">${D && D.books.length ? '' : '<option value="">（まだありません）</option>'}${bookOpts(r.b)}</select></div><div><label for="gp${k}" style="margin-top:0">ページ</label><input id="gp${k}" type="number" min="1" inputmode="numeric" value="${r.p}" data-gp="${k}"></div></div>
     <label class="ckb" style="margin-top:6px"><input type="checkbox" data-g2="${k}"${r.two ? ' checked' : ''}> 2ページ分（次のページも使う）</label>
     <label for="gf${k}">初穂料（円）</label><input id="gf${k}" type="number" min="0" step="100" inputmode="numeric" value="${r.fee}" data-gf="${k}">
@@ -1242,6 +1304,7 @@ $('gList').addEventListener('input', e => {
   if (t.dataset.gf != null) AF.rows[+t.dataset.gf].fee = t.value;
 });
 $('gList').addEventListener('click', e => {
+  const cb = e.target.closest('[data-crop]'); if (cb) { cb.disabled = true; cropItem(AF.rows[+cb.dataset.crop].img).then(c => { if (c) renderRows(); else cb.disabled = false; }).catch(x => { cb.disabled = false; if (x.message !== 'AUTH') toast(msgOf(x)); }); return; }
   const rot = e.target.closest('[data-rot]'); if (rot) { const it = AF.rows[+rot.dataset.rot].img; rot.disabled = true; turn(it).then(renderRows).catch(x => { rot.disabled = false; if (x.message !== 'AUTH') toast(msgOf(x)); }); return; }
   const x = e.target.closest('[data-exx]'); if (x) { const [k, j] = x.dataset.exx.split('.').map(Number); AF.rows[k].ex.splice(j, 1); renderRows(); return; }
   const gx = e.target.closest('[data-gx]'); if (gx) { AF.rows.splice(+gx.dataset.gx, 1); renderRows(); }
@@ -1477,8 +1540,10 @@ async function findNear(g) {
   bkStore(); rerender();
 }
 
+// 切り抜いた写真の小さい写真を、今の向きで作り直す
+function reThumb(p) { loadImg(p.blob).then(im => { p.th = toJpeg(im, p.rot, 240, 0.7, p.cr); if (im.close) im.close(); bkStore(); rerender(); }).catch(() => { }); }
 function bulkThumb(p) {
-  return `<button type="button" data-bsel="${p.id}" class="${BK.sel === p.id ? 'sel' : ''}" aria-label="写真${BK.sel === p.id ? '（選択中）' : ''}"><img src="${p.th}" alt=""${rotStyle(p.rot)}>${p.lat != null ? '<span class="lc">位置</span>' : ''}</button>`;
+  return `<button type="button" data-bsel="${p.id}" class="${BK.sel === p.id ? 'sel' : ''}" aria-label="写真${BK.sel === p.id ? '（選択中）' : ''}"><img src="${p.th}" alt=""${rotStyle(p.thr ? 0 : p.rot)}>${p.lat != null ? '<span class="lc">位置</span>' : ''}</button>`;
 }
 function shLine(g) {
   const s = shOf(g), src = { loc: '位置情報から（近くの寺社）', manual: '手で入力', search: '検索から', saved: '保存した寺社' }[g.src] || '';
@@ -1498,7 +1563,7 @@ function cardHtml(g, gi) {
   return `<div class="bcard${need ? ' need' : ''}">
   <div class="bhead"><span>参拝 ${gi + 1}・写真 ${g.ids.length}枚</span>${need ? '<span class="need-tag">要確認</span>' : '<span class="ok-tag">OK</span>'}</div>
   <div class="bth">${g.ids.map(id => bulkThumb(bkPh(id))).join('')}</div>
-  ${selHere ? `<div class="bact"><button type="button" class="dirb" data-brot="1"><span class="ti ti-rotate-clockwise"></span> 選んだ写真を回転</button>${g.ids.length > 1 ? '<button type="button" class="dirb" data-bout="1"><span class="ti ti-arrows-split"></span> 別の参拝に分ける</button>' : ''}<button type="button" class="dirb" data-bdel="1"><span class="ti ti-x"></span> この写真を外す</button></div>` : ''}
+  ${selHere ? `<div class="bact"><button type="button" class="dirb" data-bcrop="1"><span class="ti ti-crop"></span> 選んだ写真を切り抜く</button><button type="button" class="dirb" data-brot="1"><span class="ti ti-rotate-clockwise"></span> 選んだ写真を回転</button>${g.ids.length > 1 ? '<button type="button" class="dirb" data-bout="1"><span class="ti ti-arrows-split"></span> 別の参拝に分ける</button>' : ''}<button type="button" class="dirb" data-bdel="1"><span class="ti ti-x"></span> この写真を外す</button></div>` : ''}
   <label style="display:block;font-size:12px;color:var(--mute);margin-top:8px">寺社${u.near ? '（近くの寺社を探しています…）' : g.cands && g.cands.length ? '（近くの寺社）' : ''}</label>
   ${cands}${shBox}
   <label style="display:block;font-size:12px;color:var(--mute);margin-top:8px" for="bd${gi}">参拝日</label>
@@ -1561,7 +1626,7 @@ $('ovBulk').addEventListener('change', e => {
   }
 });
 $('ovBulk').addEventListener('click', e => {
-  const t = e.target.closest('[data-bsel],[data-bchg],[data-bman],[data-bmx],[data-bmok],[data-bgo],[data-bpk],[data-bcd],[data-bshot],[data-bsplit],[data-bmerge],[data-bmove],[data-brot],[data-bout],[data-bdel],#bkSave');
+  const t = e.target.closest('[data-bsel],[data-bchg],[data-bman],[data-bmx],[data-bmok],[data-bgo],[data-bpk],[data-bcd],[data-bshot],[data-bsplit],[data-bmerge],[data-bmove],[data-brot],[data-bcrop],[data-bout],[data-bdel],#bkSave');
   if (!t || BK.saving) return;
   const d = t.dataset, G = BK.gs, at = k => G[+k];
   const holder = () => G.find(g => g.ids.includes(BK.sel));
@@ -1581,7 +1646,16 @@ $('ovBulk').addEventListener('click', e => {
   else if (d.bsplit) { const k = +d.bsplit, g = G[k]; const rest = g.ids.slice(1).map(id => Object.assign({}, g, { ids: [id], ui: newUi() })); g.ids = [g.ids[0]]; G.splice(k + 1, 0, ...rest); }
   else if (d.bmerge) { const k = +d.bmerge, a = G[k], b = G[k + 1]; a.ids = a.ids.concat(b.ids); if (!a.sh && b.sh) { a.sh = b.sh; a.src = b.src; } if (!a.d) a.d = b.d; if (!a.cands) a.cands = b.cands; G.splice(k + 1, 1); }
   else if (d.bmove) { const id = BK.sel; G.forEach(g => g.ids = g.ids.filter(x => x !== id)); G[+d.bmove].ids.push(id); BK.gs = G.filter(g => g.ids.length); BK.sel = null; }
-  else if (d.brot) { const p = bkPh(BK.sel); p.rot = (p.rot + 90) % 360; p.up = null; }
+  else if (d.brot) { const p = bkPh(BK.sel); p.rot = (p.rot + 90) % 360; p.up = null; if (p.thr) { p.cr = null; reThumb(p); } }
+  else if (d.bcrop) {
+    const p = bkPh(BK.sel);
+    loadImg(p.blob).then(async im => {
+      const it = { img: im, rot: p.rot, cr: p.cr };
+      if (await cropPhoto(it)) { p.rot = it.rot; p.cr = it.cr; p.up = null; p.th = toJpeg(im, p.rot, 240, 0.7, p.cr); p.thr = true; bkStore(); rerender(); }
+      if (im.close) im.close();
+    }).catch(x => toast(msgOf(x)));
+    return;
+  }
   else if (d.bout) { const g = holder(), k = G.indexOf(g), p = bkPh(BK.sel); g.ids = g.ids.filter(x => x !== p.id); G.splice(k + 1, 0, Object.assign({}, g, { ids: [p.id], ui: newUi() })); BK.sel = null; }
   else if (d.bdel) { const id = BK.sel; G.forEach(g => g.ids = g.ids.filter(x => x !== id)); BK.gs = G.filter(g => g.ids.length); BK.ph = BK.ph.filter(p => p.id !== id); BK.sel = null; }
   else if (t.id === 'bkSave') { bulkSave(); return; }
@@ -1617,7 +1691,7 @@ async function bulkSave() {
       const gg = [];
       for (const id of g.ids) {
         const p = bkPh(id);
-        if (!p.up) { lb('写真を送っています'); const it = { img: await loadImg(p.blob), rot: p.rot }; try { p.up = await upload(it); } finally { if (it.img.close) it.img.close(); } bkStore(); }
+        if (!p.up) { lb('写真を送っています'); const it = { img: await loadImg(p.blob), rot: p.rot, cr: p.cr }; try { p.up = await upload(it); } finally { if (it.img.close) it.img.close(); } bkStore(); }
         gg.push({ b: b.id, p: fp[k++], fee: D.prefs && D.prefs.fee ? +D.prefs.fee : 500, img: p.up, ex: [] });
       }
       lb('記録を保存しています');

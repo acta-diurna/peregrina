@@ -316,6 +316,19 @@ html.iosf[data-skin^=d] .tabs{margin-bottom:calc(10px + max(env(safe-area-inset-
 .vrow{border-bottom:.5px solid var(--line);padding:10px 0}
 .vrow .vh{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .exs img[data-full]{cursor:zoom-in}
+.crop{-webkit-tap-highlight-color:transparent;position:fixed;inset:0;z-index:85;background:#111;color:#eee;display:none;flex-direction:column;align-items:center;padding:calc(10px + env(safe-area-inset-top,0px)) 16px calc(14px + env(safe-area-inset-bottom,0px))}
+.crop.on{display:flex}
+.crop .ct{font-size:13px;margin:4px 0 12px;text-align:center;color:#ccc}
+.crop .cst{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;flex:none}
+.crop canvas{display:block}
+.crop .cbx{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.6);cursor:move;background-image:linear-gradient(rgba(255,255,255,.25) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.25) 1px,transparent 1px);background-size:33.33% 33.33%;background-position:-1px -1px}
+.crop .ch{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px}
+.crop .ch::after{content:"";position:absolute;width:16px;height:16px;border:0 solid #fff;left:21px;top:21px;border-width:4px 0 0 4px}
+.crop .ch[data-h=tr]::after{left:7px;border-width:4px 4px 0 0}.crop .ch[data-h=bl]::after{top:7px;border-width:0 0 4px 4px}.crop .ch[data-h=br]::after{left:7px;top:7px;border-width:0 4px 4px 0}
+.crop .ch[data-h=tl]{left:0;top:0}.crop .ch[data-h=tr]{left:100%;top:0}.crop .ch[data-h=bl]{left:0;top:100%}.crop .ch[data-h=br]{left:100%;top:100%}
+.crop .cbt{display:flex;gap:8px;margin-top:12px;width:100%;max-width:420px}
+.crop .cbt .btn{flex:1;color:#eee;background:#2a2a2a;border-color:#444}
+.crop .cbt .btn.pri{background:var(--acc);color:var(--on);border-color:var(--acc)}
 .phv{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:80;display:none;align-items:center;justify-content:center}
 .phv.on{display:flex}
 .phv img{max-width:100%;max-height:100%;object-fit:contain}
