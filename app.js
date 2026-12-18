@@ -18,7 +18,7 @@ $('askNo').onclick = () => $('askBg').classList.remove('on');
 $('askBg').addEventListener('click', e => { if (e.target === $('askBg')) $('askBg').classList.remove('on'); });
 
 /* ---- サーバーとのやりとり ---- */
-const ERR = { KEY_NG: '合言葉が違います', WAIT: '間違いが続いたので、10分ほど待ってからもう一度入れてください', INVITE_NG: 'このリンクは期限が切れているか、もう使われています', SHORT: '新しい合言葉は8文字以上にしてください', NOKEY: '日付を読むには、Claude の API キーを GAS に入れる必要があります（スクリプト プロパティの anthropic_key）' };
+const ERR = { KEY_NG: '合言葉が違います', WAIT: '間違いが続いたので、10分ほど待ってからもう一度入れてください', INVITE_NG: 'このリンクは期限が切れているか、もう使われています', SHORT: '新しい合言葉は8文字以上にしてください' };
 async function post(fn, args) {
   if (!API) throw new Error('つなぐ先が設定されていません');
   let r;
@@ -788,8 +788,8 @@ async function cropItem(it) {
   it.up = null; it.prev = it.cr ? toJpeg(it.img, it.rot, 480, 0.8, it.cr) : null;
   return true;
 }
-// 御朱印の日付を読む（サーバーの readDate → Claude）。回転・切り抜きしたあとの写真を長い辺 1200px で送る。返事は {d, text, day}
-const readDateOf = (img, rot, cr) => call('readDate', toJpeg(img, rot, 1200, 0.85, cr));
+// 御朱印の日付を読む（サーバーの readDate → Google ドライブの文字読み取り。無料）。回転・切り抜きしたあとの写真を長い辺 1600px で送る。返事は {d, text, day}
+const readDateOf = (img, rot, cr) => call('readDate', toJpeg(img, rot, 1600, 0.88, cr));
 // 写真を大きく見る
 function viewPhoto(t, f) {
   $('phvImg').src = MEM[t] || ''; $('phvMsg').textContent = '読み込んでいます…'; $('phv').classList.add('on');
@@ -1282,7 +1282,7 @@ function renderRows() {
 }
 // 読んだ日付を参拝日に入れる（候補なので、違っていたら自分で直す）
 function addRead(r) {
-  if (!r || !r.d) { toast(r && r.text ? '「' + r.text + '」から日付を読み取れませんでした' : '御朱印の日付が見つかりませんでした'); return; }
+  if (!r || !r.d) { toast(r && r.text ? '「' + r.text + '」から日付を読み取れませんでした' : '御朱印の日付を読み取れませんでした（筆文字は読めないことが多いです）'); return; }
   if (r.d > today()) { toast('読んだ日付（' + sdate(r.d) + '）が未来なので入れませんでした'); return; }
   $('aDate').value = r.d; AF.rd = r; renderAdd();
   toast((r.text ? '御朱印から「' + r.text + '」と読みました。' : '') + '参拝日に入れました。違っていたら直してください');
@@ -1616,7 +1616,7 @@ async function bkRead(gs, sel) {
       } finally { g.ui.rd = false; }
       g.rdone = true;
       if (r && r.d && r.d <= today()) { g.d = r.d; g.rd = r.d; g.rdt = r.text; g.rday = r.day; got++; }
-      else if (!all) toast(r && r.d ? '読んだ日付（' + sdate(r.d) + '）が未来なので入れませんでした' : '御朱印の日付が見つかりませんでした');
+      else if (!all) toast(r && r.d ? '読んだ日付（' + sdate(r.d) + '）が未来なので入れませんでした' : '御朱印の日付を読み取れませんでした（筆文字は読めないことが多いです）');
       bkStore(); rerender();
     }
     if (all) toast(gs.length + '件のうち ' + got + '件の日付を読みました。確かめてから保存してください');
@@ -1635,7 +1635,7 @@ function renderBulk() {
     const b = bookById(BK.book), fp = b ? freePages(b.id) : [];
     $('bulkBody').innerHTML = H + `<p style="font-size:14px;margin:8px 0 0">写真 ${BK.ph.length}枚・<b>${BK.gs.length}回の参拝</b>。寺社と日付を確かめてください。</p>
     <p class="note" style="margin-top:4px">写真を押して選ぶと、回転・別の参拝へ移す・外すができます。1枚が御朱印1体になります。</p>
-    ${BK.gs.some(g => !g.rdone) ? `<button type="button" class="btn" id="bkRdAll" style="width:100%;margin-top:8px"${BK.rdAll ? ' disabled' : ''}><span class="ti ti-calendar-search"></span> ${BK.rdAll ? '日付を読んでいます…（' + BK.rdAll + '）' : 'まだ読んでいない参拝の日付を御朱印から読む'}</button><p class="note" style="margin-top:4px">Claude が御朱印の墨書きの日付を読みます（1枚 数円ほど）。読んだ日付は候補なので、確かめてから保存してください。</p>` : ''}
+    ${BK.gs.some(g => !g.rdone) ? `<button type="button" class="btn" id="bkRdAll" style="width:100%;margin-top:8px"${BK.rdAll ? ' disabled' : ''}><span class="ti ti-calendar-search"></span> ${BK.rdAll ? '日付を読んでいます…（' + BK.rdAll + '）' : 'まだ読んでいない参拝の日付を御朱印から読む'}</button><p class="note" style="margin-top:4px">Google ドライブの文字読み取りで日付を探します（無料）。筆の崩し字や縦書きは読めないことが多いので、読めなかったら自分で入れてください。読んだ日付は候補なので、確かめてから保存してください。</p>` : ''}
     ${BK.gs.map(cardHtml).join('')}
     <div style="margin-top:12px">${pick('bkMore').replace('写真を選ぶ', '写真を足す').replace('btn pri', 'btn')}<span class="note" id="bkLoad" style="margin-left:8px"></span></div>
     <div class="bulkbar">
