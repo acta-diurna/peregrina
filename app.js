@@ -177,7 +177,7 @@ function renderStat() {
 // 組み込みの霊場は reijo.js（window.REIJO。tools/make-reijo.js で作る）。札所は [番号, 名前, 緯度, 経度, 都道府県, Wikidata]
 // 設定は D.rj（on：一覧に出す霊場、my：自分で作った霊場、link：札所と寺社を手で結んだもの）。まだ設定がなければ関東の霊場を出す
 const RJB = () => (window.REIJO || []).map(r => ({ id: r.id, n: r.n, area: r.area, sub: r.sub, k: r.k, stops: r.stops.map(s => ({ no: s[0], n: s[1], lat: s[2], lon: s[3], p: s[4], key: s[5] })) }));
-const RJS = () => { const x = D && D.rj; return { on: x && Array.isArray(x.on) ? x.on : RJB().filter(r => r.area === 'kanto').map(r => r.id), my: (x && x.my) || [], link: (x && x.link) || {} }; };
+const RJS = () => { const x = (D && D.rj) || {}, off = x.off || [], on = (x.on || []).slice(); RJB().forEach(r => { if (r.area === 'kanto' && !on.includes(r.id) && !off.includes(r.id)) on.push(r.id); }); return { on, off, my: x.my || [], link: x.link || {} }; };
 function rjAll() {
   const my = RJS().my.map(m => ({ id: m.id, n: m.n, area: 'my', sub: '自分で作った霊場', my: true, k: 'その他', stops: m.stops.map(([no, sid]) => { const s = shById(sid) || {}; return { no, n: s.n || '（消した寺社）', lat: s.lat == null ? null : s.lat, lon: s.lon == null ? null : s.lon, p: s.p || '', key: sid, sid }; }) }));
   return RJB().concat(my);
@@ -234,7 +234,8 @@ $('rjAll').onclick = () => openRj('list');
 const RV = { v: 'list', id: '', f: 'all', sort: 'no', q: '', mk: null, here: null, st: '', lq: '' };
 function openRj(v, id) { RV.v = v; if (id) RV.id = id; if (v === 'one') RV.sort = 'no'; renderRj(); $('ovRj').classList.add('on'); $('ovRj').scrollTop = 0; }
 async function saveRj(ch, msg) {
-  const cur = RJS(), x = Object.assign({ on: cur.on, my: cur.my, link: cur.link }, ch);
+  const cur = RJS(), x = Object.assign({ on: cur.on, off: cur.off, my: cur.my, link: cur.link }, ch);
+  if (ch.on) x.off = cur.off.filter(id => !ch.on.includes(id)).concat(cur.on.filter(id => !ch.on.includes(id) && !/^m/.test(id)));
   try { const r = await call('saveReijo', x); D = r.data; cache(); renderAll(); renderRj(); if (msg) toast(msg); return true; }
   catch (e) { if (e.message !== 'AUTH') toast(msgOf(e)); return false; }
 }
