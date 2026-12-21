@@ -208,9 +208,10 @@ function rjProg(r) {
   return { rows, total: nos.length, done: doneNos.length, first: dates[0] || '', last, next: nos.find(no => !doneNos.includes(no)), by, gN, doneNos };
 }
 const rjSnap = () => { const o = {}; try { rjOn().forEach(r => o[r.id] = rjProg(r).done); } catch (e) { } return o; };
+// 増えた霊場：結願（fin。おめでとうに入れる）と進み具合（prog）
 function rjDiff(before) {
-  const out = [];
-  try { rjOn().forEach(r => { const p = rjProg(r), b = before[r.id] || 0; if (p.done > b) out.push(p.done === p.total ? r.n + ' 結願' : r.n + ' ' + p.done + ' / ' + p.total); }); } catch (e) { }
+  const out = { fin: [], prog: [] };
+  try { rjOn().forEach(r => { const p = rjProg(r), b = before[r.id] || 0; if (p.done > b) (p.done === p.total ? out.fin : out.prog).push(p.done === p.total ? r.n + ' 結願' : r.n + ' ' + p.done + ' / ' + p.total); }); } catch (e) { }
   return out;
 }
 const unitOf = r => r.id.startsWith('ichi') ? '国' : 'か所';
@@ -1867,9 +1868,9 @@ $('addForm').addEventListener('submit', async e => {
     const after = allG().length, ms = [];
     for (let k = after; k > before; k--) if (isMile(k)) { ms.push(k + '体目の御朱印'); break; }
     (r.full || []).forEach(nm => ms.push(nm + ' 満帳'));
-    ms.push(...rjDiff(rjB));
+    const rp = rjDiff(rjB); ms.push(...rp.fin);
     resetAdd(); renderAll(); go('home');
-    toast('記録しました' + (r.visit.w ? '（' + r.visit.w + '）' : '') + (ms.length ? '。' + ms.join('・') + '、おめでとうございます' : ''));
+    toast('記録しました' + (r.visit.w ? '（' + r.visit.w + '）' : '') + (ms.length ? '。' + ms.join('・') + '、おめでとうございます' : '') + (rp.prog.length ? '。' + rp.prog.join('・') : ''));
     if (QUEUE.length) flushQueue();
   } catch (x) {
     if (x.message === 'OFFLINE' && !AF.edit) { await keep(); return; }
@@ -2250,11 +2251,11 @@ async function bulkSave() {
   const after = allG().length, ms = [];
   for (let x = after; x > before; x--) if (isMile(x)) { ms.push(x + '体目の御朱印'); break; }
   full.forEach(nm => ms.push(nm + ' 満帳'));
-  ms.push(...rjDiff(rjB));
+  const rp = rjDiff(rjB); ms.push(...rp.fin);
   renderAll();
   if (!BK.gs.length) { renderBulk(); if (n) { const fv = D.visits.find(v => v.id === firstV), p0 = fv && fv.g[0] ? fv.g[0].p : fp[0]; go('book'); openBook(b.id, p0 - 1); } else go('home'); }
   else rerender();
-  toast(saved + '回の参拝（御朱印 ' + n + '体）を保存しました' + (BK.gs.length ? '。要確認 ' + BK.gs.length + '件は下書きに残っています' : '') + (ms.length ? '。' + ms.join('・') + '、おめでとうございます' : ''));
+  toast(saved + '回の参拝（御朱印 ' + n + '体）を保存しました' + (BK.gs.length ? '。要確認 ' + BK.gs.length + '件は下書きに残っています' : '') + (ms.length ? '。' + ms.join('・') + '、おめでとうございます' : '') + (rp.prog.length ? '。' + rp.prog.join('・') : ''));
 }
 DRAFT.get().then(x => { if (x && Array.isArray(x.gs) && x.gs.length) { BK = { ph: x.ph || [], gs: x.gs.map(g => Object.assign(g, { ui: newUi() })), book: x.book || '', sel: null, saving: false, retry: !!x.retry }; if ($('s-add').classList.contains('on')) rerender(); } renderDraft(); });
 
