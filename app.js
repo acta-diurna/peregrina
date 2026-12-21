@@ -125,6 +125,7 @@ const WD = '日月火水木金土';
 function renderStat() {
   const Y = new Date().getFullYear(), V = D ? D.visits : [];
   const yk = stYr === 'this' ? String(Y) : stYr === 'last' ? String(Y - 1) : 'all';
+  yearCard(Y);
   $('yrChips').innerHTML = [['this', '今年'], ['last', '去年'], ['all', '全期間']].map(y => `<button type="button" class="chip${y[0] === stYr ? ' on' : ''}" data-yr="${y[0]}" aria-pressed="${y[0] === stYr}">${y[1]}${y[0] !== 'all' ? '（' + (y[0] === 'this' ? Y : Y - 1) + '）' : ''}</button>`).join('');
   const vs = V.filter(v => yk === 'all' || String(v.d).startsWith(yk));
   const S = id => shById(id) || {};
@@ -171,6 +172,107 @@ function renderStat() {
   $('ssGrid').innerHTML = ['春 3–5月', '夏 6–8月', '秋 9–11月', '冬 12–2月'].map((c, k) => `<div><div class="c" style="--a:${Math.round(ss[k] / smx * 70)};aspect-ratio:2/1">${ss[k]}</div>${c}</div>`).join('');
   const wtop = Math.max(...wd), stop = Math.max(...ss);
   $('wkNote').textContent = vs.length ? 'いちばん多いのは' + wd.map((n, k) => n === wtop ? WD[k] : '').filter(Boolean).join('・') + '曜日、季節は' + ['春', '夏', '秋', '冬'].filter((_, k) => ss[k] === stop).join('・') + '。' : 'この期間の参拝はまだありません。';
+}
+/* ---- 年のふりかえり ---- */
+// 統計の上：12月は今年のふりかえりを大きく。記録のある前の年は小さいボタンで
+function yearCard(Y) {
+  const V = D ? D.visits : [], ys = [...new Set(V.map(v => +String(v.d).slice(0, 4)).filter(Boolean))].sort((a, b) => b - a);
+  const dec = new Date().getMonth() === 11 && ys.includes(Y), past = ys.filter(y => y < Y);
+  $('yrCard').innerHTML = (dec ? `<button type="button" class="yrbig" data-yv="${Y}"><span class="ti ti-sparkles"></span><span><b>${Y}年のふりかえり</b><small>今年の参拝と御朱印をまとめました</small></span><span class="ti ti-chevron-right"></span></button>` : '')
+    + (past.length ? `<div class="chips" style="margin-top:6px"><span style="font-size:12px;color:var(--mute);align-self:center">ふりかえり</span>${past.map(y => `<button type="button" class="chip" data-yv="${y}">${y}年</button>`).join('')}</div>` : '');
+}
+$('yrCard').addEventListener('click', e => { const b = e.target.closest('[data-yv]'); if (b) openYear(+b.dataset.yv); });
+// その年の数字とひとこと
+function yearData(y) {
+  const all = (D ? D.visits : []).slice().sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.created || 0) - (b.created || 0));
+  const yk = String(y), vs = all.filter(v => String(v.d).startsWith(yk)), S = id => shById(id) || {};
+  const gs = vs.flatMap(v => (v.g || []).map(g => ({ v, g })));
+  const pf = new Set(vs.map(v => S(v.s).p).filter(Boolean)), shs = new Set(vs.map(v => v.s));
+  const first = {}; all.forEach(v => { if (!first[v.s]) first[v.s] = v.d; });
+  const pfirst = {}; all.forEach(v => { const p = S(v.s).p; if (p && !pfirst[p]) pfirst[p] = v.d; });
+  const cnt = (arr, key) => { const c = {}; arr.forEach(x => { const k = key(x); c[k] = (c[k] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1]); };
+  const hl = [];
+  const top = cnt(vs, v => v.s)[0];
+  if (top && top[1] >= 2 && shById(top[0])) hl.push(['いちばん通った寺社', S(top[0]).n + '・' + top[1] + '回']);
+  const newSh = [...shs].filter(id => String(first[id]).startsWith(yk)).length;
+  if (newSh) hl.push(['はじめての寺社', newSh + '社']);
+  const newPf = [...pf].filter(p => String(pfirst[p]).startsWith(yk)).sort((a, b) => PREFS.indexOf(a) - PREFS.indexOf(b));
+  if (newPf.length) hl.push(['はじめての都道府県', newPf.slice(0, 6).join('・') + (newPf.length > 6 ? ' ほか' : '')]);
+  const day = cnt(vs, v => v.d)[0];
+  if (day && day[1] >= 2) { const [, m, d] = day[0].split('-').map(Number); hl.push(['いちばん多く回った日', m + '月' + d + '日・' + day[1] + '社']); }
+  const mon = cnt(vs, v => ymd(v.d)[1])[0];
+  if (mon && mon[1] >= 2) hl.push(['参拝の多かった月', mon[0] + '月・' + mon[1] + '回']);
+  // 節目：これまでの御朱印を古い順に数えて、この年に入った節目
+  let n = 0, mile = null;
+  all.forEach(v => (v.g || []).forEach(() => { n++; if (isMile(n) && String(v.d).startsWith(yk)) mile = { n, v }; }));
+  if (mile) hl.push(['節目', mile.n + '体目の御朱印（' + S(mile.v.s).n + '）']);
+  // 満帳：その帳の最後の御朱印がこの年
+  const full = (D ? D.books : []).filter(b => b.st === '満帳' && (() => { let last = ''; all.forEach(v => (v.g || []).forEach(g => { if (g.b === b.id && v.d > last) last = v.d; })); return last.startsWith(yk); })());
+  if (full.length) hl.push(['満帳', full.map(b => b.n).join('・')]);
+  const jn = vs.filter(v => S(v.s).k === '神社').length, tr = vs.filter(v => S(v.s).k === '寺').length;
+  if (jn || tr) hl.push(['神社とお寺', '神社 ' + jn + '回・お寺 ' + tr + '回']);
+  const pv = all.filter(v => String(v.d).startsWith(String(y - 1)));
+  if (pv.length) { const df = vs.length - pv.length; hl.push(['去年とくらべて', '参拝 ' + (df > 0 ? '+' + df : df === 0 ? '同じ' : df) + (df ? '回' : '') + '（' + (y - 1) + '年は ' + pv.length + '回）']); }
+  if (gs.length) { const a = gs[0], b = gs[gs.length - 1]; hl.push(['最初と最後の御朱印', S(a.v.s).n + '（' + sdate(a.v.d) + '）→ ' + S(b.v.s).n + '（' + sdate(b.v.d) + '）']); }
+  // 並べる御朱印：お気に入りを先に、多いときは年の中から均等に。並びは日付の順
+  const withImg = gs.filter(x => x.g.img), fav = withImg.filter(x => x.g.fav), rest = withImg.filter(x => !x.g.fav), MAX = 24;
+  let pick = fav.slice(0, MAX);
+  if (pick.length < MAX) { const k = MAX - pick.length, step = rest.length / k; pick = pick.concat(rest.length <= k ? rest : Array.from({ length: k }, (_, i) => rest[Math.floor(i * step)])); }
+  pick.sort((a, b) => a.v.d < b.v.d ? -1 : a.v.d > b.v.d ? 1 : 0);
+  return { y, vs, gs, figs: [[vs.length, '参拝'], [gs.length, '御朱印'], [shs.size, '寺社'], [pf.size, '都道府県']], hl, pick };
+}
+function openYear(y) {
+  const Y = yearData(y);
+  $('yearBody').innerHTML = `<div class="ovh"><button class="ib" id="yrBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">${y}年のふりかえり</div></div>
+  <p class="note" style="margin-top:2px">${wyear(y, 12, 31)}（${y}年）の参拝と御朱印です。</p>
+  <div class="figs" style="grid-template-columns:repeat(4,minmax(0,1fr))">${Y.figs.map(f => `<div class="fig3"><b>${f[0]}</b><span>${f[1]}</span></div>`).join('')}</div>
+  ${Y.pick.length ? `<h2>この年の御朱印${Y.gs.length > Y.pick.length ? ` <small>${Y.gs.length}体から ${Y.pick.length}体</small>` : ''}</h2><div class="ycol">${Y.pick.map(x => `<div class="paper"><img data-pid="${esc(x.g.img.t)}" alt="${esc((shById(x.v.s) || {}).n || '')}の御朱印 ${sdate(x.v.d)}"></div>`).join('')}</div>` : ''}
+  ${Y.hl.length ? `<h2>ひとこと</h2><div class="yhl">${Y.hl.map(h => `<div><small>${esc(h[0])}</small><span>${esc(h[1])}</span></div>`).join('')}</div>` : ''}
+  ${Y.vs.length ? '<button type="button" class="btn pri" id="yrImg" style="width:100%;margin-top:16px"><span class="ti ti-photo-down"></span> 画像にして保存・送る</button><p class="note">1枚の画像を作ります。写真に保存したり、LINE などで送ったりできます。</p>' : '<p class="note">この年の記録はありません。</p>'}`;
+  $('ovYear').classList.add('on'); $('ovYear').scrollTop = 0; window.scrollTo(0, 0);
+  $('yrBack').onclick = () => $('ovYear').classList.remove('on');
+  if ($('yrImg')) $('yrImg').onclick = () => yearImage(Y).catch(e => toast(msgOf(e)));
+  fillPhotos($('yearBody'));
+}
+// ふりかえりの画像（1080×1350）：今の見た目の色で、数字・御朱印・ひとことを1枚に
+async function yearImage(Y) {
+  const b = $('yrImg'); b.disabled = true; b.textContent = '画像を作っています…';
+  try {
+    await fillPhotos($('yearBody'));
+    const cs = getComputedStyle(document.body), cv = k => cs.getPropertyValue(k).trim();
+    const C = { bg: cv('--page') || '#141a2e', ink: cv('--ink') || '#eee', mute: cv('--mute') || '#999', acc: cv('--acc') || '#d8b25a', surf: cv('--surf') || '#222', paper: cv('--paper') || '#f1ebdc', sumi: cv('--sumi') || '#222' };
+    const TF = '"Shippori Mincho","Yu Mincho","Hiragino Mincho ProN",serif', SF = '-apple-system,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif';
+    try { await document.fonts.load('48px "Shippori Mincho"'); } catch (e) { }
+    const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d'), rr = (X, Y2, w, h, r) => { x.beginPath(); x.roundRect ? x.roundRect(X, Y2, w, h, r) : x.rect(X, Y2, w, h); };
+    x.fillStyle = C.bg; x.fillRect(0, 0, W, H);
+    x.fillStyle = C.acc; x.font = '500 64px ' + TF; x.textBaseline = 'top'; x.fillText(Y.y + '年のふりかえり', 70, 70);
+    x.fillStyle = C.mute; x.font = '28px ' + SF; x.fillText(wyear(Y.y, 12, 31) + '・御朱印と参拝の記録', 72, 152);
+    // 数字
+    const fw = (W - 140 - 3 * 20) / 4;
+    Y.figs.forEach((f, i) => { const X = 70 + i * (fw + 20); x.fillStyle = C.surf; rr(X, 210, fw, 130, 18); x.fill(); x.fillStyle = C.acc; x.font = '500 56px ' + SF; x.textAlign = 'center'; x.fillText(String(f[0]), X + fw / 2, 228); x.fillStyle = C.mute; x.font = '26px ' + SF; x.fillText(f[1], X + fw / 2, 296); x.textAlign = 'left'; });
+    // 御朱印（6列で、最大3段）
+    const pick = Y.pick.slice(0, 18), cols = 6, gap = 14, pw = (W - 140 - gap * (cols - 1)) / cols, ph = pw * 16 / 11, top = 380;
+    const imgs = await Promise.all(pick.map(p => new Promise(ok => { const s = MEM[p.g.img.t]; if (!s) return ok(null); const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = s; })));
+    pick.forEach((p, i) => {
+      const X = 70 + (i % cols) * (pw + gap), Y2 = top + Math.floor(i / cols) * (ph + gap), im = imgs[i];
+      x.save(); rr(X, Y2, pw, ph, 8); x.clip(); x.fillStyle = C.paper; x.fillRect(X, Y2, pw, ph);
+      if (im) { const s = Math.max(pw / im.width, ph / im.height), w = im.width * s, h = im.height * s; x.drawImage(im, X + (pw - w) / 2, Y2 + (ph - h) / 2, w, h); }
+      x.restore();
+    });
+    const rows = Math.ceil(pick.length / cols);
+    let yy = top + (rows ? rows * (ph + gap) + 16 : 0);
+    // ひとこと（入るだけ）
+    for (const h of Y.hl) {
+      if (yy + 96 > H - 90) break;
+      x.fillStyle = C.mute; x.font = '26px ' + SF; x.fillText(h[0], 72, yy);
+      x.fillStyle = C.ink; x.font = '34px ' + TF; let t = h[1]; while (x.measureText(t).width > W - 144 && t.length > 2) t = t.slice(0, -2) + '…'; x.fillText(t, 72, yy + 34);
+      yy += 96;
+    }
+    x.fillStyle = C.acc; x.font = '28px ' + TF; x.textAlign = 'right'; x.fillText('Peregrina', W - 70, H - 70); x.textAlign = 'left';
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.9));
+    await saveFile(blob, 'peregrina-' + Y.y + '.jpg');
+  } finally { b.disabled = false; b.innerHTML = '<span class="ti ti-photo-down"></span> 画像にして保存・送る'; }
 }
 $('yrChips').addEventListener('click', e => { const c = e.target.closest('[data-yr]'); if (c) { stYr = c.dataset.yr; renderStat(); } });
 document.addEventListener('keydown', e => { const r = e.target.closest && e.target.closest('.hb2[data-sh]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openShrine(r.dataset.sh); } });
@@ -1924,7 +2026,7 @@ DRAFT.get().then(x => { if (x && Array.isArray(x.gs) && x.gs.length) { BK = { ph
 function showKey(msg) {
   $('keyErr').textContent = msg || '';
   $('keyIos').hidden = !isIOS || !!(matchMedia('(display-mode: standalone)').matches || navigator.standalone);
-  ['ovSet', 'ovBook', 'ovWel', 'ovShrine', 'ovWish', 'ovG', 'ovEdit', 'ovSort', 'ovPick'].forEach(id => $(id).classList.remove('on'));
+  ['ovSet', 'ovBook', 'ovWel', 'ovShrine', 'ovWish', 'ovG', 'ovEdit', 'ovSort', 'ovPick', 'ovYear'].forEach(id => $(id).classList.remove('on'));
   $('ovKey').classList.add('on'); window.scrollTo(0, 0);
   setTimeout(() => { try { $('keyIn').focus(); } catch (e) { } }, 60);
 }

@@ -15,8 +15,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Bodoni+Moda:ital,wght@1,500&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-<link rel="stylesheet" href="app.css?v=20261218-2319">
-<script>window.PG_API="https://script.google.com/macros/s/AKfycbyGkLvSxnbKtbPn5tLGc91GGkeHA7J9jmO8tARI9xXAlO6z2j_XJ67kn9pCjvv8NM9WeQ/exec";window.PG_BUILD="20261218-2319"</script>
+<link rel="stylesheet" href="app.css?v=20261221-2216">
+<script>window.PG_API="https://script.google.com/macros/s/AKfycbyGkLvSxnbKtbPn5tLGc91GGkeHA7J9jmO8tARI9xXAlO6z2j_XJ67kn9pCjvv8NM9WeQ/exec";window.PG_BUILD="20261221-2216"</script>
 </head>
 <body>
 <div class="app" id="app">
@@ -98,6 +98,7 @@
       </div>
     </section>
     <section class="scr" id="s-stat">
+      <div id="yrCard"></div>
       <div class="chips" id="yrChips" style="margin-top:6px"></div>
       <div class="figs" id="stFigs" style="grid-template-columns:repeat(4,minmax(0,1fr))"></div>
       <h2><span id="stBarT">月別の参拝と御朱印</span> <small id="stMax"></small></h2>
@@ -150,6 +151,7 @@
   <div class="ov" id="ovG"><div class="ovin" id="gBody"></div></div>
   <div class="ov" id="ovEdit"><div class="ovin" id="editBody"></div></div>
   <div class="ov" id="ovSort"><div class="ovin" id="sortBody"></div></div>
+  <div class="ov" id="ovYear"><div class="ovin" id="yearBody"></div></div>
   <div class="ov" id="ovWish"><div class="ovin" id="wishBody"></div></div>
   <div class="ov" id="ovSet"><div class="ovin">
     <div class="ovh"><button class="ib" id="setBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">設定</div></div>
@@ -211,6 +213,6 @@
 <div class="phv" id="phv" role="dialog" aria-label="写真"><img id="phvImg" alt=""><button type="button" class="ib" id="phvX" aria-label="閉じる"><span class="ti ti-x"></span></button><div id="phvMsg"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <div class="askbg" id="askBg"><div class="asksh" role="alertdialog" aria-modal="true" aria-labelledby="askMsg"><p id="askMsg"></p><button type="button" class="btn pri" id="askOk" style="background:#C8402F;border-color:#C8402F;color:#fff"></button><button type="button" class="btn" id="askNo">やめる</button></div></div>
-<script src="app.js?v=20261218-2319"></script>
+<script src="app.js?v=20261221-2216"></script>
 </body>
 </html>

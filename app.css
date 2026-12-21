@@ -375,3 +375,15 @@ html.iosf[data-skin^=d] .tabs{margin-bottom:calc(10px + max(env(safe-area-inset-
 .crop .cmode{position:relative;z-index:2;display:flex;width:100%;max-width:420px;border:1px solid #444;border-radius:999px;overflow:hidden;margin-top:6px}
 .crop .cmode button{flex:1;background:#1c1c1c;color:#bbb;border:0;padding:9px 6px;font-size:13px;font-family:inherit;cursor:pointer}
 .crop .cmode button.on{background:#eee;color:#111;font-weight:600}
+
+.yrbig{display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;padding:12px 14px;border-radius:var(--r);border:1px solid var(--acc);background:var(--surf);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.yrbig>.ti{font-size:22px;color:var(--acc)}
+.yrbig>span:nth-child(2){flex:1}
+.yrbig b{display:block;font-family:var(--tf);font-weight:500;font-size:16px}
+.yrbig small{color:var(--mute);font-size:12px}
+.ycol{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-top:8px}
+.ycol .paper{cursor:default}
+.yhl{display:grid;gap:8px;margin-top:8px}
+.yhl>div{background:var(--surf);border:.5px solid var(--hline);border-radius:var(--r);padding:8px 12px}
+.yhl small{display:block;font-size:12px;color:var(--mute)}
+.yhl span{font-family:var(--tf)}
