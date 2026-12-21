@@ -409,3 +409,5 @@ html.iosf[data-skin^=d] .tabs{margin-bottom:calc(10px + max(env(safe-area-inset-
 .rjr .tag,.rjc .tag,.rjtop .tag{flex:none;font-size:11px;border-radius:999px;padding:2px 8px;background:var(--hline);color:var(--mute)}
 .rjr .tag.ok,.rjc .tag.ok,.rjtop .tag.ok{background:#c0463a;color:#fff}
 .rjr .tag.tb{border:1px solid var(--acc);background:none;color:var(--acc);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+
+#aHead[hidden]{display:none}

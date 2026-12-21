@@ -1,6 +1,6 @@
 // Peregrina の Service Worker：画面のファイルだけを扱う（データ＝GAS への通信は触らない）
 // つながるときは新しいものを取り、つながらないときは前回のものを出す
-const CACHE = 'peregrina-20261221-2246';
+const CACHE = 'peregrina-20261221-2253';
 const EXT = 'peregrina-ext';   // 外の文字・アイコン（版が変わっても消さない）
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'reijo.js', 'qr.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting())); });
