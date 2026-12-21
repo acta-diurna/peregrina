@@ -387,3 +387,25 @@ html.iosf[data-skin^=d] .tabs{margin-bottom:calc(10px + max(env(safe-area-inset-
 .yhl>div{background:var(--surf);border:.5px solid var(--hline);border-radius:var(--r);padding:8px 12px}
 .yhl small{display:block;font-size:12px;color:var(--mute)}
 .yhl span{font-family:var(--tf)}
+
+.rjc{display:block;width:100%;text-align:left;background:var(--surf);border:.5px solid var(--hline);border-radius:var(--r);padding:10px 12px;margin-top:8px;color:var(--ink);font:inherit;cursor:pointer}
+.rjc.on{border:1px solid var(--acc)}
+.rjh{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.rjh b{color:var(--acc);font-weight:500}
+.rjc small{display:block;color:var(--mute);font-size:12px}
+.rjbar{display:block;height:6px;background:var(--hline);border-radius:3px;margin:6px 0 4px;overflow:hidden}
+.rjbar i{display:block;height:100%;background:var(--acc)}
+.rjsec{font-size:12px;color:var(--mute);margin:14px 0 2px}
+.rjadd{display:block;width:100%;margin-top:12px;padding:12px;border:1px dashed var(--hline);border-radius:var(--r);background:none;color:var(--mute);font:inherit;cursor:pointer}
+.rjtop{display:flex;align-items:center;gap:12px;background:var(--surf);border-radius:var(--r);padding:10px 12px}
+.rjbig{font-size:22px;color:var(--acc);font-weight:500}
+.rjmap{display:block;width:100%;height:auto;background:var(--surf);border-radius:var(--r);margin:10px 0}
+.rjl{display:grid;margin-top:4px}
+.rjr{display:flex;align-items:center;gap:10px;padding:8px 2px;border:0;border-top:.5px solid var(--hline);background:none;color:var(--ink);font:inherit;text-align:left;width:100%;cursor:pointer}
+.rjr .tx{flex:1}
+.rjr small{display:block;color:var(--mute);font-size:12px}
+.rjno{flex:none;width:26px;height:26px;border-radius:50%;background:var(--hline);color:var(--mute);font-size:11px;display:flex;align-items:center;justify-content:center}
+.rjno.on{background:#c0463a;color:#fff}
+.rjr .tag,.rjc .tag,.rjtop .tag{flex:none;font-size:11px;border-radius:999px;padding:2px 8px;background:var(--hline);color:var(--mute)}
+.rjr .tag.ok,.rjc .tag.ok,.rjtop .tag.ok{background:#c0463a;color:#fff}
+.rjr .tag.tb{border:1px solid var(--acc);background:none;color:var(--acc);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}

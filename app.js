@@ -125,7 +125,7 @@ const WD = '日月火水木金土';
 function renderStat() {
   const Y = new Date().getFullYear(), V = D ? D.visits : [];
   const yk = stYr === 'this' ? String(Y) : stYr === 'last' ? String(Y - 1) : 'all';
-  yearCard(Y);
+  yearCard(Y); rjStat();
   $('yrChips').innerHTML = [['this', '今年'], ['last', '去年'], ['all', '全期間']].map(y => `<button type="button" class="chip${y[0] === stYr ? ' on' : ''}" data-yr="${y[0]}" aria-pressed="${y[0] === stYr}">${y[1]}${y[0] !== 'all' ? '（' + (y[0] === 'this' ? Y : Y - 1) + '）' : ''}</button>`).join('');
   const vs = V.filter(v => yk === 'all' || String(v.d).startsWith(yk));
   const S = id => shById(id) || {};
@@ -173,6 +173,238 @@ function renderStat() {
   const wtop = Math.max(...wd), stop = Math.max(...ss);
   $('wkNote').textContent = vs.length ? 'いちばん多いのは' + wd.map((n, k) => n === wtop ? WD[k] : '').filter(Boolean).join('・') + '曜日、季節は' + ['春', '夏', '秋', '冬'].filter((_, k) => ss[k] === stop).join('・') + '。' : 'この期間の参拝はまだありません。';
 }
+/* ---- 霊場・巡礼 ---- */
+// 組み込みの霊場は reijo.js（window.REIJO。tools/make-reijo.js で作る）。札所は [番号, 名前, 緯度, 経度, 都道府県, Wikidata]
+// 設定は D.rj（on：一覧に出す霊場、my：自分で作った霊場、link：札所と寺社を手で結んだもの）。まだ設定がなければ関東の霊場を出す
+const RJB = () => (window.REIJO || []).map(r => ({ id: r.id, n: r.n, area: r.area, sub: r.sub, k: r.k, stops: r.stops.map(s => ({ no: s[0], n: s[1], lat: s[2], lon: s[3], p: s[4], key: s[5] })) }));
+const RJS = () => { const x = D && D.rj; return { on: x && Array.isArray(x.on) ? x.on : RJB().filter(r => r.area === 'kanto').map(r => r.id), my: (x && x.my) || [], link: (x && x.link) || {} }; };
+function rjAll() {
+  const my = RJS().my.map(m => ({ id: m.id, n: m.n, area: 'my', sub: '自分で作った霊場', my: true, k: 'その他', stops: m.stops.map(([no, sid]) => { const s = shById(sid) || {}; return { no, n: s.n || '（消した寺社）', lat: s.lat == null ? null : s.lat, lon: s.lon == null ? null : s.lon, p: s.p || '', key: sid, sid }; }) }));
+  return RJB().concat(my);
+}
+const rjOn = () => { const on = RJS().on, all = rjAll(); return on.map(id => all.find(r => r.id === id)).filter(Boolean); };
+const rjNorm = s => String(s || '').replace(/[\s　]/g, '').replace(/[（(].*?[)）]/g, '').replace(/^(一之宮|一宮)/, '');
+// 札所 → 保存した寺社：手で結んだもの → 自分の霊場 → Wikidata の番号 → 名前が似ていて 500m 以内（位置がなければ名前と都道府県）
+function stopShrine(r, st) {
+  const lk = RJS().link[r.id + '|' + st.key];
+  if (lk === '') return null;
+  if (lk) return shById(lk) || null;
+  if (st.sid) return shById(st.sid) || null;
+  const all = SH(), q = all.find(s => s.qid && s.qid === st.key);
+  if (q) return q;
+  const a = rjNorm(st.n);
+  if (a.length < 2) return null;
+  return all.find(s => { const b = rjNorm(s.n); if (b.length < 2 || !(b.includes(a) || a.includes(b))) return false; if (st.lat != null && s.lat != null) return meters(s, st) < 500; return !!(st.p && s.p === st.p); }) || null;
+}
+const firstVisit = sid => { let d = ''; (D ? D.visits : []).forEach(v => { if (v.s === sid && (!d || v.d < d)) d = v.d; }); return d; };
+// 進み具合：番号ごとに数える（一宮のように1つの国に2社あるときは、どちらか行けば済み）
+function rjProg(r) {
+  const nos = [], by = {};
+  const rows = r.stops.map(st => { const sh = stopShrine(r, st), d = sh ? firstVisit(sh.id) : ''; const x = Object.assign({}, st, { sh, d }); if (!by[st.no]) { by[st.no] = []; nos.push(st.no); } by[st.no].push(x); return x; });
+  const doneNos = nos.filter(no => by[no].some(x => x.d));
+  const dn = rows.filter(x => x.d), dates = dn.map(x => x.d).sort(), last = dn.slice().sort((a, b) => a.d < b.d ? 1 : -1)[0];
+  const sids = [...new Set(rows.filter(x => x.sh).map(x => x.sh.id))];
+  const gN = (D ? D.visits : []).filter(v => sids.includes(v.s)).reduce((a, v) => a + (v.g || []).length, 0);
+  return { rows, total: nos.length, done: doneNos.length, first: dates[0] || '', last, next: nos.find(no => !doneNos.includes(no)), by, gN, doneNos };
+}
+const rjSnap = () => { const o = {}; try { rjOn().forEach(r => o[r.id] = rjProg(r).done); } catch (e) { } return o; };
+function rjDiff(before) {
+  const out = [];
+  try { rjOn().forEach(r => { const p = rjProg(r), b = before[r.id] || 0; if (p.done > b) out.push(p.done === p.total ? r.n + ' 結願' : r.n + ' ' + p.done + ' / ' + p.total); }); } catch (e) { }
+  return out;
+}
+const unitOf = r => r.id.startsWith('ichi') ? '国' : 'か所';
+const noLb = (r, no) => /^\d+$/.test(no) ? '第' + no + '番' : no + (r.id.startsWith('ichi') ? '国' : '');
+function rjCard(r, p) {
+  const pct = p.total ? Math.round(p.done / p.total * 100) : 0, fin = p.total && p.done === p.total;
+  const nx = p.next != null ? p.by[p.next][0] : null;
+  const sub = fin ? '結願 ' + sdate(p.last.d) : p.done ? 'あと ' + (p.total - p.done) + unitOf(r) + (nx ? '・次は ' + noLb(r, p.next) + ' ' + nx.n : '') : nx ? '最初は ' + noLb(r, p.next) + ' ' + nx.n : '';
+  return `<button type="button" class="rjc${p.done && !fin ? ' on' : ''}" data-rj="${esc(r.id)}"><span class="rjh"><span>${esc(r.n)}</span>${fin ? '<span class="tag ok">結願</span>' : `<b>${p.done} / ${p.total}</b>`}</span>
+    <span class="rjbar"><i style="width:${pct}%"></i></span><small>${esc(sub)}</small></button>`;
+}
+// 統計の画面：巡り中を上に、3つまで
+function rjStat() {
+  const L = rjOn().map(r => [r, rjProg(r)]);
+  const rank = p => p.done && p.done < p.total ? 2 : p.done ? 0 : 1;
+  L.sort((a, b) => rank(b[1]) - rank(a[1]) || b[1].done / b[1].total - a[1].done / a[1].total);
+  $('stRj').innerHTML = L.length ? L.slice(0, 3).map(x => rjCard(x[0], x[1])).join('') : '<p class="note">霊場を足すと、ここに進み具合が出ます。</p>';
+}
+$('stRj').addEventListener('click', e => { const b = e.target.closest('[data-rj]'); if (b) openRj('one', b.dataset.rj); });
+$('rjAll').onclick = () => openRj('list');
+const RV = { v: 'list', id: '', f: 'all', sort: 'no', q: '', mk: null, here: null, st: '', lq: '' };
+function openRj(v, id) { RV.v = v; if (id) RV.id = id; if (v === 'one') RV.sort = 'no'; renderRj(); $('ovRj').classList.add('on'); $('ovRj').scrollTop = 0; }
+async function saveRj(ch, msg) {
+  const cur = RJS(), x = Object.assign({ on: cur.on, my: cur.my, link: cur.link }, ch);
+  try { const r = await call('saveReijo', x); D = r.data; cache(); renderAll(); renderRj(); if (msg) toast(msg); return true; }
+  catch (e) { if (e.message !== 'AUTH') toast(msgOf(e)); return false; }
+}
+// 入力欄を描き直しても、打っている場所を残す
+function keepInput(id, fn) { const i = $(id); i.oninput = e => { fn(e.target.value); const pos = e.target.selectionStart; renderRj(); const j = $(id); j.focus(); try { j.setSelectionRange(pos, pos); } catch (_) { } }; }
+function renderRj() {
+  const head = t => `<div class="ovh"><button class="ib" id="rjBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt" style="flex:1">${esc(t)}</div></div>`;
+  const box = $('rjBody');
+  if (RV.v === 'list') {
+    const L = rjOn().map(r => [r, rjProg(r)]);
+    const go = L.filter(x => x[1].done && x[1].done < x[1].total), fin = L.filter(x => x[1].total && x[1].done === x[1].total), not = L.filter(x => !x[1].done);
+    const sec = (t, a) => a.length ? `<div class="rjsec">${t}</div>` + a.map(x => rjCard(x[0], x[1])).join('') : '';
+    box.innerHTML = head('霊場・巡礼') + `<div class="chips" style="margin-top:4px">${[['all', 'すべて'], ['go', '巡り中'], ['fin', '結願']].map(c => `<button type="button" class="chip${RV.f === c[0] ? ' on' : ''}" data-rf="${c[0]}">${c[1]}</button>`).join('')}</div>
+      ${RV.f !== 'fin' ? sec('巡り中', go) : ''}${RV.f !== 'go' ? sec('結願', fin) : ''}${RV.f === 'all' ? sec('まだ', not) : ''}
+      ${!L.length ? '<p class="note">一覧に出している霊場はありません。</p>' : RV.f === 'go' && !go.length ? '<p class="note">巡り中の霊場はありません。</p>' : RV.f === 'fin' && !fin.length ? '<p class="note">結願した霊場はまだありません。</p>' : ''}
+      <button type="button" class="rjadd" id="rjAdd"><span class="ti ti-plus"></span> 霊場を足す（関東の外・自分で作る）</button>
+      <p class="note">札所の一覧は Wikidata と Wikipedia から作りました。参拝を記録した寺社が札所と同じなら「済」になります。うまく見つからないときは、霊場を開いて札所を押すと、保存した寺社と結べます。</p>`;
+  } else if (RV.v === 'one') {
+    const r = rjAll().find(x => x.id === RV.id);
+    if (!r) { RV.v = 'list'; return renderRj(); }
+    const p = rjProg(r), pct = p.total ? p.done / p.total : 0, C = 2 * Math.PI * 22, on = RJS().on.includes(r.id);
+    let rows = p.rows.slice();
+    if (RV.sort === 'not') rows = rows.filter(x => !p.doneNos.includes(x.no));
+    if (RV.sort === 'near' && RV.here) rows = rows.filter(x => x.lat != null).sort((a, b) => meters(RV.here, a) - meters(RV.here, b));
+    box.innerHTML = head(r.n) + `<div class="note" style="margin:-2px 0 8px">${esc(r.sub || '')}</div>
+      <div class="rjtop"><svg width="58" height="58" viewBox="0 0 58 58" aria-hidden="true"><circle cx="29" cy="29" r="22" fill="none" stroke="var(--hline)" stroke-width="7"/><circle cx="29" cy="29" r="22" fill="none" stroke="var(--acc)" stroke-width="7" stroke-dasharray="${(C * pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 29 29)"/><text x="29" y="33" text-anchor="middle" font-size="12" fill="currentColor">${Math.round(pct * 100)}%</text></svg>
+      <div><div><b class="rjbig">${p.done}</b> / ${p.total} ${unitOf(r)}${p.done === p.total && p.total ? ' <span class="tag ok">結願</span>' : ''}</div><div class="note" style="margin:0">${p.first ? 'はじめ ' + sdate(p.first) + '・' : ''}御朱印 ${p.gN}体</div></div></div>
+      ${rjMap(r, p)}
+      <div class="chips">${[['no', '番号順'], ['not', 'まだの所'], ['near', '近い順']].map(c => `<button type="button" class="chip${RV.sort === c[0] ? ' on' : ''}" data-rs="${c[0]}">${c[1]}</button>`).join('')}</div>
+      ${RV.sort === 'near' && !RV.here ? '<p class="note">今の場所を調べています…</p>' : ''}
+      <div class="rjl">${rows.map(x => { const dn = !!x.d, sh = x.sh; return `<div class="rjr" data-st="${esc(x.key)}" role="button" tabindex="0"><span class="rjno${dn ? ' on' : ''}">${esc(/^\d+$/.test(x.no) ? x.no : x.no.slice(0, 2))}</span><div class="tx"><div>${esc(x.n)}</div><small>${esc([x.p, dn ? sdate(x.d) : sh ? '保存済み・まだ' : 'まだ', RV.sort === 'near' && RV.here && x.lat != null ? (meters(RV.here, x) / 1000).toFixed(1) + 'km' : ''].filter(Boolean).join('・'))}</small></div>
+        ${dn ? '<span class="tag ok">済</span>' : sh && sh.wish ? '<span class="tag"><span class="ti ti-star"></span> 行きたい</span>' : r.my ? '' : `<button type="button" class="tag tb" data-sw="${esc(x.key)}">行きたい ＋</button>`}</div>`; }).join('') || '<p class="note">まだの所はありません。</p>'}</div>
+      ${p.done < p.total && !r.my ? '<button type="button" class="btn" id="rjWishAll" style="width:100%;margin-top:12px"><span class="ti ti-star"></span> まだの所を全部「行きたい」に入れる</button>' : ''}
+      ${r.my ? '<div class="g2" style="margin-top:12px"><button type="button" class="btn" id="rjEdit"><span class="ti ti-pencil"></span> 編集</button><button type="button" class="btn dng" id="rjDel"><span class="ti ti-trash"></span> この霊場を消す</button></div>' : on ? '<button type="button" class="lnk" id="rjOff" style="width:100%;margin-top:10px">この霊場を一覧から外す（記録は消えません）</button>' : '<button type="button" class="btn pri" id="rjOn" style="width:100%;margin-top:10px">この霊場を一覧に入れる</button>'}`;
+  } else if (RV.v === 'add') {
+    const on = RJS().on, q = RV.q.trim(), hit = r => !q || (r.n + r.sub).includes(q);
+    const item = r => { const d = rjProg(r).done; return `<div class="rjr"><div class="tx"><div>${esc(r.n)}</div><small>${esc(r.sub || '')}・${new Set(r.stops.map(s => s.no)).size}${unitOf(r)}${d ? '・行った札所 ' + d : ''}</small></div>${on.includes(r.id) ? `<button type="button" class="tag tb" data-rj="${esc(r.id)}">入っています</button>` : `<button type="button" class="tag tb" data-ron="${esc(r.id)}">＋ 足す</button>`}</div>`; };
+    const B = RJB().filter(hit), off = RJS().my.filter(m => !on.includes(m.id));
+    box.innerHTML = head('霊場を足す') + `<div class="fm"><input id="rjQ" value="${esc(RV.q)}" placeholder="霊場の名前で探す" aria-label="霊場の名前で探す"></div>
+      <div class="rjsec">関東（最初から入っています）</div><div class="rjl">${B.filter(r => r.area === 'kanto').map(item).join('') || '<p class="note">見つかりません。</p>'}</div>
+      <div class="rjsec">関東の外（行くときに足す）</div><div class="rjl">${B.filter(r => r.area === 'out').map(item).join('') || '<p class="note">見つかりません。</p>'}</div>
+      <div class="rjsec">自分で作る</div>${off.length ? '<div class="rjl">' + rjAll().filter(r => r.my && !on.includes(r.id)).map(item).join('') + '</div>' : ''}<button type="button" class="rjadd" id="rjMake"><span class="ti ti-plus"></span> 保存した寺社から霊場を作る（七福神めぐりなど）</button>
+      <p class="note">「行った札所」は、もう参拝の記録がある札所の数です。足すと、その分は最初から済みになります。ここにない霊場は、自分で作ってください。</p>`;
+    keepInput('rjQ', v => RV.q = v);
+  } else if (RV.v === 'make') {
+    const M = RV.mk, q = (M.q || '').trim();
+    const cand = SH().filter(s => !M.stops.includes(s.id) && (!q || (s.n + (s.yo || '')).includes(q))).slice(0, 30);
+    box.innerHTML = head(M.id ? '霊場を編集' : '霊場を作る') + `<div class="fm"><label for="rjN">名前</label><input id="rjN" value="${esc(M.n)}" maxlength="40" placeholder="川越七福神めぐり"></div>
+      <div class="rjsec">札所（上から 1番、2番…）</div>
+      <div class="rjl">${M.stops.map((id, i) => { const s = shById(id) || { n: '（消した寺社）' }; return `<div class="rjr"><span class="rjno">${i + 1}</span><div class="tx">${esc(s.n)}</div><button type="button" class="ib" data-mu="${i}" aria-label="上へ"${i ? '' : ' disabled'}><span class="ti ti-arrow-up"></span></button><button type="button" class="ib" data-mx="${i}" aria-label="外す"><span class="ti ti-x"></span></button></div>`; }).join('') || '<p class="note">下の保存した寺社から選んでください。</p>'}</div>
+      <div class="rjsec">保存した寺社から選ぶ</div>
+      <div class="fm"><input id="rjMQ" value="${esc(M.q || '')}" placeholder="寺社の名前で探す" aria-label="寺社の名前で探す"></div>
+      <div class="rjl">${cand.map(s => `<button type="button" class="rjr" data-ma="${esc(s.id)}"><span class="ti ti-plus" style="color:var(--acc)"></span><div class="tx"><div>${esc(s.n)}</div><small>${esc(placeLb(s))}</small></div></button>`).join('') || '<p class="note">見つかりません。地図の画面で寺社を保存すると選べます。</p>'}</div>
+      <button type="button" class="btn pri" id="rjMSave" style="width:100%;margin-top:14px">保存する</button>`;
+    $('rjN').oninput = e => M.n = e.target.value;
+    keepInput('rjMQ', v => M.q = v);
+  } else if (RV.v === 'link') {
+    const r = rjAll().find(x => x.id === RV.id), st = r && r.stops.find(s => s.key === RV.st);
+    if (!st) { RV.v = 'one'; return renderRj(); }
+    const cur = stopShrine(r, st), q = (RV.lq || '').trim();
+    const L = SH().filter(s => !q || (s.n + (s.yo || '')).includes(q)).map(s => ({ s, m: st.lat != null && s.lat != null ? meters(s, st) : null })).sort((a, b) => (a.m == null) - (b.m == null) || a.m - b.m).slice(0, 30);
+    box.innerHTML = head(noLb(r, st.no) + ' ' + st.n) + `<p class="note">${esc(r.n)}の${esc(noLb(r, st.no))}を、保存した寺社と結びます。${cur ? '今は「' + esc(cur.n) + '」と結んでいます。' : '今はどの寺社とも結んでいません。'}</p>
+      ${cur ? '<div class="g2"><button type="button" class="btn" id="rjOpen">寺社のページを開く</button><button type="button" class="btn" id="rjUnlink">結びつけを外す</button></div>' : r.my ? '' : '<button type="button" class="btn pri" id="rjSaveSt" style="width:100%"><span class="ti ti-star"></span> この札所を寺社として保存して「行きたい」に入れる</button>'}
+      <div class="rjsec">保存した寺社から選ぶ${st.lat != null ? '（近い順）' : ''}</div>
+      <div class="fm"><input id="rjLQ" value="${esc(RV.lq || '')}" placeholder="寺社の名前で探す" aria-label="寺社の名前で探す"></div>
+      <div class="rjl">${L.map(x => `<button type="button" class="rjr" data-lk="${esc(x.s.id)}"><div class="tx"><div>${esc(x.s.n)}</div><small>${esc([placeLb(x.s), x.m != null ? (x.m < 1000 ? x.m + 'm' : (x.m / 1000).toFixed(1) + 'km') : ''].filter(Boolean).join('・'))}</small></div>${cur && cur.id === x.s.id ? '<span class="tag ok">結び中</span>' : ''}</button>`).join('') || '<p class="note">見つかりません。</p>'}</div>`;
+    keepInput('rjLQ', v => RV.lq = v);
+  }
+  $('rjBack').onclick = () => {
+    if (RV.v === 'one' || RV.v === 'add') RV.v = 'list';
+    else if (RV.v === 'make') RV.v = RV.mk && RV.mk.id ? 'one' : 'add';
+    else if (RV.v === 'link') RV.v = 'one';
+    else { $('ovRj').classList.remove('on'); return; }
+    renderRj(); $('ovRj').scrollTop = 0;
+  };
+}
+// 札所の位置を、霊場の範囲に合わせた小さな図に（地図の絵は使わない。済みは朱、まだは灰色）
+function rjMap(r, p) {
+  const pts = p.rows.filter(x => x.lat != null);
+  if (pts.length < 2) return '';
+  const la = pts.map(x => x.lat), lo = pts.map(x => x.lon), k = Math.cos((Math.min(...la) + Math.max(...la)) / 2 * Math.PI / 180);
+  const x0 = Math.min(...lo) * k, x1 = Math.max(...lo) * k, y0 = Math.min(...la), y1 = Math.max(...la), W = 320, H = 180, pad = 12;
+  const s = Math.min((W - pad * 2) / Math.max(1e-6, x1 - x0), (H - pad * 2) / Math.max(1e-6, y1 - y0));
+  const ox = (W - (x1 - x0) * s) / 2, oy = (H - (y1 - y0) * s) / 2;
+  const P = x => [ox + (x.lon * k - x0) * s, H - (oy + (x.lat - y0) * s)];
+  const seq = p.rows.filter(x => x.lat != null && /^\d+$/.test(x.no)).map(P);
+  return `<svg class="rjmap" viewBox="0 0 ${W} ${H}" role="img" aria-label="札所の位置。済みは朱、まだは灰色">${seq.length > 1 ? `<polyline points="${seq.map(q => q.map(v => v.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="var(--hline)" stroke-width="1.2"/>` : ''}${pts.filter(x => !x.d).concat(pts.filter(x => x.d)).map(x => { const [cx, cy] = P(x); return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${x.d ? 5 : 4}" fill="${x.d ? '#c0463a' : '#8a8f9e'}"><title>${esc(noLb(r, x.no) + ' ' + x.n)}</title></circle>`; }).join('')}</svg>`;
+}
+// 札所を寺社として保存する（行きたいに入れるとき）。Wikidata の番号があれば、くわしい情報も取りに行く
+async function saveStop(st, r) {
+  let det = { n: st.n, k: r.k || 'その他', p: st.p, lat: st.lat, lon: st.lon, qid: /^Q\d+$/.test(st.key) ? st.key : '' };
+  if (det.qid) { try { const x = await call('shrineDetail', { qid: det.qid, n: st.n, k: det.k, p: st.p, lat: st.lat, lon: st.lon }); if (x && !x.error) det = Object.assign({}, det, x, { qid: det.qid }); } catch (e) { if (e.message === 'AUTH') throw e; } }
+  det.n = det.n || st.n; if (det.lat == null) { det.lat = st.lat; det.lon = st.lon; }
+  const x = await call('saveShrine', Object.assign({}, det, { manual: !det.osm && !det.qid }));
+  if (x.error) throw new Error(x.error);
+  D = x.data; return x.shrine;
+}
+async function wishStop(r, st) {
+  let sh = stopShrine(r, st);
+  if (!sh) sh = await saveStop(st, r);
+  if (!sh.wish) { const x = await call('setWish', sh.id, {}); if (x.error) throw new Error(x.error); D = x.data; sh = x.shrine; }
+  cache(); return sh;
+}
+$('rjBody').addEventListener('click', async e => {
+  const t = e.target.closest('[data-rf],[data-rj],[data-rs],[data-sw],[data-st],[data-ron],[data-mu],[data-mx],[data-ma],[data-lk],#rjAdd,#rjMake,#rjWishAll,#rjOn,#rjOff,#rjEdit,#rjDel,#rjMSave,#rjOpen,#rjUnlink,#rjSaveSt');
+  if (!t || t.disabled) return;
+  const d = t.dataset, r = rjAll().find(x => x.id === RV.id);
+  if (d.rf) { RV.f = d.rf; renderRj(); }
+  else if (d.rj) { openRj('one', d.rj); }
+  else if (d.rs) {
+    RV.sort = d.rs; renderRj();
+    if (d.rs === 'near' && !RV.here) {
+      if (!navigator.geolocation) { toast('今の場所がわかりません'); RV.sort = 'no'; renderRj(); return; }
+      navigator.geolocation.getCurrentPosition(p => { RV.here = { lat: p.coords.latitude, lon: p.coords.longitude }; renderRj(); }, () => { toast('今の場所がわかりませんでした'); RV.sort = 'no'; renderRj(); }, { timeout: 10000, maximumAge: 300000 });
+    }
+  }
+  else if (d.sw) {
+    const st = r.stops.find(s => s.key === d.sw); t.disabled = true; t.textContent = '入れています…';
+    try { const sh = await wishStop(r, st); renderAll(); renderRj(); toast('「' + sh.n + '」を行きたいに入れました'); } catch (x) { if (x.message !== 'AUTH') toast(msgOf(x)); renderRj(); }
+  }
+  else if (d.st) { RV.v = 'link'; RV.st = d.st; RV.lq = ''; renderRj(); $('ovRj').scrollTop = 0; }
+  else if (t.id === 'rjAdd') { RV.v = 'add'; RV.q = ''; renderRj(); $('ovRj').scrollTop = 0; }
+  else if (d.ron) { const nm = (rjAll().find(x => x.id === d.ron) || {}).n; await saveRj({ on: RJS().on.concat(d.ron) }, '「' + nm + '」を足しました'); }
+  else if (t.id === 'rjOn') { await saveRj({ on: RJS().on.concat(r.id) }, '一覧に入れました'); }
+  else if (t.id === 'rjOff') ask('「' + r.n + '」を一覧から外します。参拝の記録は消えません。あとで「霊場を足す」から戻せます。', '外す', async () => { if (await saveRj({ on: RJS().on.filter(x => x !== r.id) }, '一覧から外しました')) { RV.v = 'list'; renderRj(); } });
+  else if (t.id === 'rjWishAll') {
+    const p = rjProg(r), todo = p.rows.filter(x => !p.doneNos.includes(x.no) && !(x.sh && x.sh.wish));
+    if (!todo.length) { toast('まだの所は、もう全部「行きたい」に入っています'); return; }
+    const nw = todo.filter(x => !x.sh).length;
+    ask('まだの ' + todo.length + unitOf(r).replace('国', 'か所') + 'を「行きたい」に入れます。' + (nw ? 'そのうち ' + nw + 'か所はまだ保存していないので、寺社として保存します（1か所に数秒かかります）。' : ''), '入れる', async () => {
+      const b = $('rjWishAll'); let n = 0;
+      if (b) b.disabled = true;
+      try { for (const x of todo) { n++; const bb = $('rjWishAll'); if (bb) bb.textContent = '入れています ' + n + ' / ' + todo.length + '…'; await wishStop(r, x); } toast(todo.length + 'か所を行きたいに入れました'); }
+      catch (x) { if (x.message !== 'AUTH') toast((n > 1 ? (n - 1) + 'か所は入れました。' : '') + msgOf(x)); }
+      renderAll(); renderRj();
+    });
+  }
+  else if (t.id === 'rjMake') { RV.mk = { n: '', stops: [], q: '' }; RV.v = 'make'; renderRj(); $('ovRj').scrollTop = 0; }
+  else if (t.id === 'rjEdit') { const m = RJS().my.find(x => x.id === r.id); RV.mk = { id: m.id, n: m.n, stops: m.stops.map(x => x[1]), q: '' }; RV.v = 'make'; renderRj(); $('ovRj').scrollTop = 0; }
+  else if (t.id === 'rjDel') ask('「' + r.n + '」を消します。参拝の記録と寺社は消えません。', '消す', async () => { if (await saveRj({ my: RJS().my.filter(x => x.id !== r.id), on: RJS().on.filter(x => x !== r.id) }, '霊場を消しました')) { RV.v = 'list'; renderRj(); } });
+  else if (d.mu) { const M = RV.mk.stops, i = +d.mu; [M[i - 1], M[i]] = [M[i], M[i - 1]]; renderRj(); }
+  else if (d.mx) { RV.mk.stops.splice(+d.mx, 1); renderRj(); }
+  else if (d.ma) { RV.mk.stops.push(d.ma); renderRj(); }
+  else if (t.id === 'rjMSave') {
+    const M = RV.mk; if (!M.n.trim()) { toast('名前を入れてください'); $('rjN').focus(); return; }
+    if (!M.stops.length) { toast('札所にする寺社を選んでください'); return; }
+    const one = { id: M.id || '', n: M.n.trim(), stops: M.stops.map((id, i) => [String(i + 1), id]) };
+    const keep = RJS().my.map(x => x.id), my = M.id ? RJS().my.map(x => x.id === M.id ? one : x) : RJS().my.concat(one);
+    t.disabled = true;
+    if (await saveRj({ my }, M.id ? '保存しました' : '「' + one.n + '」を作りました')) { const nw = RJS().my.find(x => !keep.includes(x.id)); RV.id = M.id || (nw && nw.id) || RV.id; RV.v = 'one'; renderRj(); $('ovRj').scrollTop = 0; }
+    else t.disabled = false;
+  }
+  else if (d.lk) { const link = Object.assign({}, RJS().link, { [RV.id + '|' + RV.st]: d.lk }); if (await saveRj({ link }, '結びました')) { RV.v = 'one'; renderRj(); } }
+  else if (t.id === 'rjUnlink') { const link = Object.assign({}, RJS().link, { [RV.id + '|' + RV.st]: '' }); if (await saveRj({ link }, '結びつけを外しました')) { RV.v = 'one'; renderRj(); } }
+  else if (t.id === 'rjOpen') { const st = r.stops.find(s => s.key === RV.st), sh = st && stopShrine(r, st); if (sh) openShrine(sh.id); }
+  else if (t.id === 'rjSaveSt') {
+    const st = r.stops.find(s => s.key === RV.st); t.disabled = true; t.textContent = '保存しています…';
+    try { const sh = await wishStop(r, st); renderAll(); RV.v = 'one'; renderRj(); toast('「' + sh.n + '」を保存して、行きたいに入れました'); } catch (x) { if (x.message !== 'AUTH') toast(msgOf(x)); renderRj(); }
+  }
+});
+// 寺社のページ：入っている霊場（一覧に出していない霊場も）
+function rjOfShrine(id) {
+  const hits = [];
+  rjAll().forEach(r => r.stops.forEach(st => { const sh = stopShrine(r, st); if (sh && sh.id === id) hits.push([r, st]); }));
+  if (!hits.length) return '';
+  const dn = !!firstVisit(id), on = RJS().on;
+  return '<h2>霊場</h2><div class="rjl">' + hits.map(([r, st]) => `<button type="button" class="rjr" data-orj="${esc(r.id)}"><div class="tx"><div>${esc(r.n)} ${esc(noLb(r, st.no))}</div>${on.includes(r.id) ? '' : '<small>一覧に出していない霊場</small>'}</div>${dn ? '<span class="tag ok">済</span>' : '<span class="tag">まだ</span>'}</button>`).join('') + '</div>';
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-orj]'); if (b) openRj('one', b.dataset.orj); });
+
 /* ---- 年のふりかえり ---- */
 // 統計の上：12月は今年のふりかえりを大きく。記録のある前の年は小さいボタンで
 function yearCard(Y) {
@@ -733,6 +965,7 @@ function openShrine(id, keep) {
     : `<button type="button" class="btn" id="wantT" style="margin-top:${vs.length ? '8px' : '0'}"><span class="ti ti-star"></span> ${vs.length ? 'また行きたいに入れる' : '行きたいに入れる'}</button>`}
   <button type="button" class="btn pri" id="shRec" style="width:100%;margin-top:10px"><span class="ti ti-stamp"></span> ${s.wish && !vs.length ? '行った！ 参拝と御朱印を記録する' : 'この寺社の参拝を記録する'}</button>
   ${s.before ? `<div class="src" style="margin-top:10px">行く前のメモ：${esc(s.before)}</div>` : ''}
+  ${rjOfShrine(id)}
   <h2>この寺社での記録</h2>
   ${visitsHtml(id)}
   <button type="button" class="btn dng" id="shDel" style="width:100%;margin-top:18px"><span class="ti ti-trash"></span> ${vs.length ? 'この寺社を記録ごと消す' : 'この寺社を消す'}</button>`;
@@ -1621,7 +1854,7 @@ $('addForm').addEventListener('submit', async e => {
     let n = 0;
     for (const it of items) { btn.textContent = '写真を送っています ' + (++n) + '/' + items.length + '…'; await upload(it); }
     btn.textContent = '記録を保存しています…';
-    const before = allG().length;
+    const before = allG().length, rjB = rjSnap();
     const r = await call('saveVisit', { id: AF.edit || '', s: AF.pick.id, d, t: $('aTime').value, m: $('aMemo').value.trim(), ph: AF.ph.map(x => x.up), g: AF.rows.map(x => ({ id: x.id || '', b: x.b, p: Math.round(+x.p), two: !!x.two, fee: Math.round(+x.fee) || 0, m: x.m || '', fav: !!x.fav, img: x.img ? x.img.up : null, ex: x.ex.map(y => y.up) })) });
     D = r.data; cache();
     if (AF.edit) {
@@ -1633,6 +1866,7 @@ $('addForm').addEventListener('submit', async e => {
     const after = allG().length, ms = [];
     for (let k = after; k > before; k--) if (isMile(k)) { ms.push(k + '体目の御朱印'); break; }
     (r.full || []).forEach(nm => ms.push(nm + ' 満帳'));
+    ms.push(...rjDiff(rjB));
     resetAdd(); renderAll(); go('home');
     toast('記録しました' + (r.visit.w ? '（' + r.visit.w + '）' : '') + (ms.length ? '。' + ms.join('・') + '、おめでとうございます' : ''));
     if (QUEUE.length) flushQueue();
@@ -1974,7 +2208,7 @@ async function bulkSave() {
   }
   if (plan.size < n) { toast('「' + b.n + '」の空きページが足りません（空き ' + fp.length + 'ページ・必要 ' + need + 'ページ' + (need > n ? '。2ページ分は続いた空きが要ります' : '') + '）。ページ数を増やすか、別の帳を選んでください'); return; }
   BK.saving = true; BK.retry = false; BK.sel = null; rerender();
-  const btn = () => $('bkSave'), before = allG().length, full = [];
+  const btn = () => $('bkSave'), before = allG().length, full = [], rjB = rjSnap();
   let cnt = 0, saved = 0, firstV = '';
   try {
     for (const g of done) {
@@ -2015,6 +2249,7 @@ async function bulkSave() {
   const after = allG().length, ms = [];
   for (let x = after; x > before; x--) if (isMile(x)) { ms.push(x + '体目の御朱印'); break; }
   full.forEach(nm => ms.push(nm + ' 満帳'));
+  ms.push(...rjDiff(rjB));
   renderAll();
   if (!BK.gs.length) { renderBulk(); if (n) { const fv = D.visits.find(v => v.id === firstV), p0 = fv && fv.g[0] ? fv.g[0].p : fp[0]; go('book'); openBook(b.id, p0 - 1); } else go('home'); }
   else rerender();
@@ -2026,7 +2261,7 @@ DRAFT.get().then(x => { if (x && Array.isArray(x.gs) && x.gs.length) { BK = { ph
 function showKey(msg) {
   $('keyErr').textContent = msg || '';
   $('keyIos').hidden = !isIOS || !!(matchMedia('(display-mode: standalone)').matches || navigator.standalone);
-  ['ovSet', 'ovBook', 'ovWel', 'ovShrine', 'ovWish', 'ovG', 'ovEdit', 'ovSort', 'ovPick', 'ovYear'].forEach(id => $(id).classList.remove('on'));
+  ['ovSet', 'ovBook', 'ovWel', 'ovShrine', 'ovWish', 'ovG', 'ovEdit', 'ovSort', 'ovPick', 'ovYear', 'ovRj'].forEach(id => $(id).classList.remove('on'));
   $('ovKey').classList.add('on'); window.scrollTo(0, 0);
   setTimeout(() => { try { $('keyIn').focus(); } catch (e) { } }, 60);
 }
