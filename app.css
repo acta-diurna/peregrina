@@ -411,3 +411,7 @@ html.iosf[data-skin^=d] .tabs{margin-bottom:calc(10px + max(env(safe-area-inset-
 .rjr .tag.tb{border:1px solid var(--acc);background:none;color:var(--acc);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
 
 #aHead[hidden]{display:none}
+
+/* iPhone の日付の欄が枠からはみ出さないように */
+input[type=date],input[type=time]{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none;appearance:none}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:left}
