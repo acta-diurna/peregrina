@@ -46,7 +46,7 @@ function devName() {
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 /* ---- 見た目 ---- */
-const SK = [['b', 'B 夜の社', '#141A2E', '#D9B45A'], ['a', 'A 和紙と墨', '#F5EFE3', '#B5322A'], ['c', 'C すっきり白', '#FFFFFF', '#D33A2C'], ['d', 'D モダン', '#F2F2F0', '#E8432F'], ['dg', 'D モダン（黒金）', '#0B0B0B', '#C9A452'], ['e', 'E 雑誌風', '#0E0E0E', '#EDEDED'], ['eg', 'E 雑誌風（黒金）', '#080808', '#D8B866']];
+const SK = [['b', '夜の社', '#141A2E', '#D9B45A'], ['a', '和紙と墨', '#F5EFE3', '#B5322A'], ['c', 'すっきり白', '#FFFFFF', '#D33A2C'], ['d', 'モダン', '#F2F2F0', '#E8432F'], ['dg', 'モダン（黒金）', '#0B0B0B', '#C9A452'], ['e', '雑誌風', '#0E0E0E', '#EDEDED'], ['eg', '雑誌風（黒金）', '#080808', '#D8B866']];
 let skin = LS.get('pg.skin') || 'b';
 function applySkin(k) {
   if (!SK.some(s => s[0] === k)) k = 'b';
@@ -54,7 +54,7 @@ function applySkin(k) {
   const c = SK.find(s => s[0] === k)[2]; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = c;
   renderSkins();
 }
-const skinsHtml = () => SK.map(k => `<button type="button" class="sk${k[0] === skin ? ' on' : ''}" data-skin="${k[0]}"><div class="sw" style="background:${k[2]}"><i></i><i></i><b style="background:${k[3]}"></b></div><div class="nmz">${k[1]}${k[0] === 'b' ? '（最初）' : ''}</div></button>`).join('');
+const skinsHtml = () => SK.map(k => `<button type="button" class="sk${k[0] === skin ? ' on' : ''}" data-skin="${k[0]}"><div class="sw" style="background:${k[2]}"><i></i><i></i><b style="background:${k[3]}"></b></div><div class="nmz">${k[1]}</div></button>`).join('');
 function renderSkins() { $('skins').innerHTML = skinsHtml(); const w = $('wlSk'); if (w) w.innerHTML = skinsHtml(); }
 document.addEventListener('click', e => {
   const s = e.target.closest('[data-skin]'); if (!s || !s.classList.contains('sk')) return;
