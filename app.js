@@ -2138,7 +2138,7 @@ function renderBulk() {
      ${BK.retry ? '<p class="note" style="margin:6px 0 0">電波がなかったので下書きに残しています。つながったら自動で保存します。</p>' : ''}
     </div>`;
   }
-  if ($('bkDrop')) $('bkDrop').onclick = () => ask('記録の途中の写真 ' + BK.ph.length + '枚を外して、最初に戻ります。保存した記録は消えません。', 'やめる', () => { BK = { ph: [], gs: [], book: BK.book, sel: null, saving: false }; bkStore(); renderBulk(); });
+  if ($('bkDrop')) $('bkDrop').onclick = () => ask('記録の途中の写真 ' + BK.ph.length + '枚を外して、最初に戻ります。保存した記録は消えません。', '写真を外してやめる', () => { BK = { ph: [], gs: [], book: BK.book, sel: null, saving: false }; bkStore(); renderBulk(); });
   if ($('bkNoPh')) $('bkNoPh').onclick = () => noPhotoForm();
   if ($('bkAll')) $('bkAll').onclick = () => {
     const G = BK.gs, a = G[0], w = G.find(g => g.sh), dd = G.find(g => g.d), cc = G.find(g => g.cands && g.cands.length);
