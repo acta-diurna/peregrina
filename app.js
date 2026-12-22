@@ -2069,12 +2069,14 @@ function savedChips(gi, q) {
   const L = SH().filter(s => (s.n + ' ' + (s.yo || '')).includes(q)).slice(0, 8);
   return L.length ? `<div style="font-size:12px;color:var(--mute);margin-top:6px">保存した寺社</div><div class="chips">${L.map(s => `<button type="button" class="chip" data-brs="${gi}|${esc(s.id)}">${s.wish ? '<span class="ti ti-star"></span> ' : ''}${esc(s.n)}</button>`).join('')}</div>` : '<div class="note" style="margin-top:6px">保存した寺社にはありません。検索ボタンで探せます。</div>';
 }
+// 最近行った寺社と行きたい寺社の見出し（中身に合わせる）
+function recLb(ids) { const w = ids.filter(id => (shById(id) || {}).wish).length; return !w ? '最近行った寺社' : w === ids.length ? '行きたい寺社' : '最近行った寺社・行きたい寺社（★）'; }
 function cardHtml(g, gi) {
   const u = g.ui = g.ui || newUi(), need = gNeed(g);
   const selHere = BK.sel && g.ids.includes(BK.sel), sp = selHere ? bkPh(BK.sel) : null;
   const cands = g.cands && g.cands.length ? `<div class="chips">${g.cands.map((c, j) => { const on = g.sh && (c.id ? g.sh.id === c.id : g.sh.cand === c.cand); return `<button type="button" class="chip${on ? ' on' : ''}" data-bcd="${gi}:${j}">${c.went ? '<span class="ti ti-check"></span> ' : c.star ? '<span class="ti ti-star"></span> ' : ''}${esc(shortName(c.n))}<small>${c.m}m</small></button>`; }).join('')}</div>` : '';
   const rec = recentIds().filter(id => !(g.cands || []).some(c => c.id === id));
-  const recBox = rec.length ? `<div style="font-size:12px;color:var(--mute);margin-top:8px">最近・行きたい寺社</div><div class="chips">${rec.map(id => { const x = shById(id); return `<button type="button" class="chip" data-brs="${gi}|${esc(id)}">${x.wish ? '<span class="ti ti-star"></span> ' : ''}${esc(shortName(x.n))}</button>`; }).join('')}</div>` : '';
+  const recBox = rec.length ? `<div style="font-size:12px;color:var(--mute);margin-top:8px">${recLb(rec)}</div><div class="chips">${rec.map(id => { const x = shById(id); return `<button type="button" class="chip" data-brs="${gi}|${esc(id)}">${x.wish ? '<span class="ti ti-star"></span> ' : ''}${esc(shortName(x.n))}</button>`; }).join('')}</div>` : '';
   let shBox;
   if (shOf(g)) shBox = shLine(g);
   else if (u.man) shBox = `<div class="fm"><input id="bmn${gi}" value="${esc(u.q)}" placeholder="寺社の名前" aria-label="寺社の名前" maxlength="60"><div class="g2" style="margin-top:6px"><select id="bmk${gi}" aria-label="種類">${['神社', '寺', 'その他'].map(k => `<option value="${k}">${kindLb(k)}</option>`).join('')}</select><select id="bmp${gi}" aria-label="都道府県">${prefOpts('')}</select></div><button type="button" class="btn pri" data-bmok="${gi}" style="width:100%;margin-top:6px">この名前にする</button><button type="button" class="lnk" data-bmx="${gi}">検索に戻る</button></div>`;
