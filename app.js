@@ -355,7 +355,7 @@ $('rjBody').addEventListener('click', async e => {
   }
   else if (d.sw) {
     const st = r.stops.find(s => s.key === d.sw); t.disabled = true; t.textContent = '入れています…';
-    try { const sh = await wishStop(r, st); renderAll(); renderRj(); toast('「' + sh.n + '」を行きたいに入れました'); } catch (x) { if (x.message !== 'AUTH') toast(msgOf(x)); renderRj(); }
+    try { const sh = await wishStop(r, st); renderAll(); renderRj(); toast('「' + sh.n + '」を「行きたい」に入れました'); } catch (x) { if (x.message !== 'AUTH') toast(msgOf(x)); renderRj(); }
   }
   else if (d.st) { RV.v = 'link'; RV.st = d.st; RV.lq = ''; renderRj(); $('ovRj').scrollTop = 0; }
   else if (t.id === 'rjAdd') { RV.v = 'add'; RV.q = ''; renderRj(); $('ovRj').scrollTop = 0; }
@@ -369,7 +369,7 @@ $('rjBody').addEventListener('click', async e => {
     ask('まだの ' + todo.length + unitOf(r).replace('国', 'か所') + 'を「行きたい」に入れます。' + (nw ? 'そのうち ' + nw + 'か所はまだ保存していないので、寺社として保存します（1か所に数秒かかります）。' : ''), '入れる', async () => {
       const b = $('rjWishAll'); let n = 0;
       if (b) b.disabled = true;
-      try { for (const x of todo) { n++; const bb = $('rjWishAll'); if (bb) bb.textContent = '入れています ' + n + ' / ' + todo.length + '…'; await wishStop(r, x); } toast(todo.length + 'か所を行きたいに入れました'); }
+      try { for (const x of todo) { n++; const bb = $('rjWishAll'); if (bb) bb.textContent = '入れています ' + n + ' / ' + todo.length + '…'; await wishStop(r, x); } toast(todo.length + 'か所を「行きたい」に入れました'); }
       catch (x) { if (x.message !== 'AUTH') toast((n > 1 ? (n - 1) + 'か所は入れました。' : '') + msgOf(x)); }
       renderAll(); renderRj();
     });
@@ -394,7 +394,7 @@ $('rjBody').addEventListener('click', async e => {
   else if (t.id === 'rjOpen') { const st = r.stops.find(s => s.key === RV.st), sh = st && stopShrine(r, st); if (sh) openShrine(sh.id); }
   else if (t.id === 'rjSaveSt') {
     const st = r.stops.find(s => s.key === RV.st); t.disabled = true; t.textContent = '保存しています…';
-    try { const sh = await wishStop(r, st); renderAll(); RV.v = 'one'; renderRj(); toast('「' + sh.n + '」を保存して、行きたいに入れました'); } catch (x) { if (x.message !== 'AUTH') toast(msgOf(x)); renderRj(); }
+    try { const sh = await wishStop(r, st); renderAll(); RV.v = 'one'; renderRj(); toast('「' + sh.n + '」を保存して、「行きたい」に入れました'); } catch (x) { if (x.message !== 'AUTH') toast(msgOf(x)); renderRj(); }
   }
 });
 // 寺社のページ：入っている霊場（一覧に出していない霊場も）
@@ -408,6 +408,7 @@ function rjOfShrine(id) {
 document.addEventListener('click', e => { const b = e.target.closest('[data-orj]'); if (b) openRj('one', b.dataset.orj); });
 
 // ホーム：巡り中の霊場（2つまで。押すと霊場の画面）
+document.addEventListener('click', e => { if (e.target.closest('[data-gomap]')) go('map'); });
 function rjHome() {
   let L = [];
   try { L = rjOn().map(r => [r, rjProg(r)]).filter(x => x[1].done && x[1].done < x[1].total).sort((a, b) => b[1].done / b[1].total - a[1].done / a[1].total).slice(0, 2); } catch (e) { return ''; }
@@ -585,7 +586,7 @@ function wishHome() {
   const wl = (D ? D.shrines : []).filter(s => s.wish).sort((a, b) => (soon(b.when) ? 1 : 0) - (soon(a.when) ? 1 : 0) || (b.created || 0) - (a.created || 0));
   return `<h2>行きたい寺社 <small>${wl.length ? wl.length + '件' : ''}</small></h2>` + (wl.length
     ? wl.slice(0, 3).map(wishRow).join('') + (wl.length > 3 ? '<button type="button" class="lnk" id="wishAll">すべて見る</button>' : '')
-    : '<p class="note" style="margin:0">地図の画面で寺社を検索して、行きたいに入れられます。</p>');
+    : '<p class="note" style="margin:0">まだありません。行ってみたい寺社は、地図の画面で探して「行きたい」に入れておけます。<button type="button" class="lnk" data-gomap="1" style="display:block;padding:0">地図で寺社を探す</button></p>');
 }
 document.addEventListener('click', e => { if (e.target.closest('#wishAll')) { go('map'); $('mapChips').querySelector('[data-f=want]').click(); } });
 
@@ -674,7 +675,7 @@ function renderMap() {
   $('mapNote').textContent = (noPos ? '位置がわからない寺社が ' + noPos + '件あり、地図には出ていません（寺社のページの「地図で位置を決める」から入れられます）。' : '') + '拡大すると、まだ行っていない近くの寺社も薄いピンで出ます。地図にない寺社は、その場所を長押しすると足せます。';
   drawPins(); renderPref(); if (here) renderNear();
   $('mapList').innerHTML = list.map(s => { const n = visitsOf(s.id).length; return `<div class="row" data-sh="${esc(s.id)}"><span class="dot${n ? '' : ' o'}"></span><div class="tx"><div class="t1">${esc(s.n)}</div><div class="t2">${esc(kindLb(s.k))}${placeLb(s) ? '・' + esc(placeLb(s)) : ''}${s.wish && s.want ? '・' + esc(s.want) : ''}</div></div><div class="nb">${n ? n + '回' : ''}${s.wish ? (n ? '<br>' : '') + '行きたい' + (s.when ? '<br>' + s.when + '月ごろ' : '') : ''}</div></div>`; }).join('')
-    || `<p class="note" style="margin:0">${all.length ? 'ありません。' : 'まだありません。上で寺社を検索して、行きたいに入れたり保存したりできます。'}</p>`;
+    || `<p class="note" style="margin:0">${all.length ? 'ありません。' : 'まだありません。上の検索で寺社を探して、「行きたい」に入れたり、保存したりできます。'}</p>`;
 }
 $('mapChips').addEventListener('click', e => { const c = e.target.closest('[data-f]'); if (!c) return; mapF = c.dataset.f; $('mapChips').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === c)); renderMap(); });
 ['mfY', 'mfK', 'mfB'].forEach(id => $(id).addEventListener('change', () => renderMap()));
@@ -895,7 +896,7 @@ function openForm(mode, s) {
   <label for="fT">行きたい時期（なくても可）</label><select id="fT">${monthOpts('')}</select>`}
   <div class="err" id="fErr" role="alert"></div>
   ${ed ? '<button class="btn pri" id="fSave" style="width:100%;margin-top:10px">保存する</button>'
-      : '<button class="btn pri" id="fSave" style="width:100%;margin-top:10px"><span class="ti ti-star"></span> 行きたいに入れる</button><button type="button" class="btn" id="fOnly" style="width:100%;margin-top:8px">保存だけする</button>'}
+      : '<button class="btn pri" id="fSave" style="width:100%;margin-top:10px"><span class="ti ti-star"></span> 「行きたい」に入れる</button><button type="button" class="btn" id="fOnly" style="width:100%;margin-top:8px">保存だけする</button>'}
   </form>`;
   $('ovWish').classList.add('on'); $('ovWish').scrollTop = 0;
   $('fmBack').onclick = () => { $('ovWish').classList.remove('on'); if (pressMk) { pressMk.remove(); pressMk = null; } };
@@ -916,7 +917,7 @@ async function saveForm(wish) {
     $('ovWish').classList.remove('on');
     if (pressMk) { pressMk.remove(); pressMk = null; }
     if (FM.mode === 'edit') { openShrine(r.shrine.id); toast('保存しました'); }
-    else { $('mRes').innerHTML = ''; $('mQ').value = ''; toast(wish ? '行きたいに入れました' : '寺社を保存しました'); openShrine(r.shrine.id); }
+    else { $('mRes').innerHTML = ''; $('mQ').value = ''; toast(wish ? '「行きたい」に入れました' : '寺社を保存しました'); openShrine(r.shrine.id); }
   } catch (err) { if (err.message !== 'AUTH') $('fErr').textContent = msgOf(err); }
   finally { btns.forEach(b => b.disabled = false); }
 }
@@ -924,14 +925,14 @@ async function saveForm(wish) {
 // 行きたい（理由・時期）を直す
 function openWish(id) {
   const s = shById(id); if (!s) return;
-  $('wishBody').innerHTML = `<div class="ovh"><button class="ib" id="wBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">${s.wish ? '行きたいを編集' : '行きたいに入れる'}</div></div>
+  $('wishBody').innerHTML = `<div class="ovh"><button class="ib" id="wBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">${s.wish ? '行きたいを編集' : '「行きたい」に入れる'}</div></div>
   <div style="font-family:var(--tf);font-size:22px;line-height:1.25;margin:6px 0 2px">${esc(s.n)}</div>
   <form class="fm" id="wishForm" novalidate>
   <label for="wM">理由・メモ（なくても可）</label><textarea id="wM" maxlength="300" placeholder="東国三社めぐり／限定御朱印が目当て">${esc(s.wish ? s.want || '' : '')}</textarea>
   <label for="wT">行きたい時期（なくても可）</label><select id="wT">${monthOpts(s.wish ? s.when : '')}</select>
   <p class="note" style="margin-top:6px">時期を入れると、その月と前の月にホームの「行きたい寺社」の上のほうに出ます。</p>
   <div class="err" id="wErr" role="alert"></div>
-  <button class="btn pri" id="wSave" style="width:100%;margin-top:6px">${s.wish ? '保存する' : '行きたいに入れる'}</button>
+  <button class="btn pri" id="wSave" style="width:100%;margin-top:6px">${s.wish ? '保存する' : '「行きたい」に入れる'}</button>
   ${s.wish ? '<button type="button" class="btn" id="wDel" style="width:100%;margin-top:8px">行きたいから外す</button>' : ''}
   </form>`;
   $('ovWish').classList.add('on'); $('ovWish').scrollTop = 0;
@@ -943,7 +944,7 @@ function openWish(id) {
     finally { btn.disabled = false; }
   };
   $('wBack').onclick = close;
-  $('wishForm').onsubmit = e => { e.preventDefault(); send({ want: $('wM').value.trim(), when: +$('wT').value || '' }, s.wish ? '保存しました' : '行きたいに入れました', $('wSave')); };
+  $('wishForm').onsubmit = e => { e.preventDefault(); send({ want: $('wM').value.trim(), when: +$('wT').value || '' }, s.wish ? '保存しました' : '「行きたい」に入れました', $('wSave')); };
   if ($('wDel')) $('wDel').onclick = () => send(null, '行きたいから外しました', $('wDel'));
 }
 
@@ -973,7 +974,7 @@ function openShrine(id, keep) {
   ${(s.refs || []).length ? `<div class="src">参考のリンク：${s.refs.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, '').slice(0, 40))}</a>`).join('、')}</div>` : ''}</div>
   ${vs.length ? `<div class="pill" style="background:var(--acc);color:var(--on)">参拝 ${vs.length}回</div>` : ''}
   ${s.wish ? `<div class="miss" style="border-style:solid;border-color:var(--acc)"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-weight:500;color:var(--acc)"><span class="ti ti-star"></span> 行きたい${s.when ? '・' + s.when + '月ごろ' : ''}</b><button type="button" class="lnk" id="wantT" style="padding:0;min-height:32px">編集</button></div><div style="color:var(--mute);margin-top:4px">${esc(s.want || 'メモなし')}</div></div>`
-    : `<button type="button" class="btn" id="wantT" style="margin-top:${vs.length ? '8px' : '0'}"><span class="ti ti-star"></span> ${vs.length ? 'また行きたいに入れる' : '行きたいに入れる'}</button>`}
+    : `<button type="button" class="btn" id="wantT" style="margin-top:${vs.length ? '8px' : '0'}"><span class="ti ti-star"></span> ${vs.length ? 'また「行きたい」に入れる' : '「行きたい」に入れる'}</button>`}
   <button type="button" class="btn pri" id="shRec" style="width:100%;margin-top:10px"><span class="ti ti-stamp"></span> ${s.wish && !vs.length ? '行った！ 参拝と御朱印を記録する' : 'この寺社の参拝を記録する'}</button>
   ${s.before ? `<div class="src" style="margin-top:10px">行く前のメモ：${esc(s.before)}</div>` : ''}
   ${rjOfShrine(id)}
