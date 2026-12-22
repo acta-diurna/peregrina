@@ -253,7 +253,7 @@ function renderRj() {
       ${RV.f !== 'fin' ? sec('巡り中', go) : ''}${RV.f !== 'go' ? sec('結願', fin) : ''}${RV.f === 'all' ? sec('まだ', not) : ''}
       ${!L.length ? '<p class="note">一覧に出している霊場はありません。</p>' : RV.f === 'go' && !go.length ? '<p class="note">巡り中の霊場はありません。</p>' : RV.f === 'fin' && !fin.length ? '<p class="note">結願した霊場はまだありません。</p>' : ''}
       <button type="button" class="rjadd" id="rjAdd"><span class="ti ti-plus"></span> 霊場を足す（関東の外・自分で作る）</button>
-      <p class="note">札所の一覧は Wikidata と Wikipedia から作りました。参拝を記録した寺社が札所と同じなら「済」になります。うまく見つからないときは、霊場を開いて札所を押すと、保存した寺社と結べます。</p>`;
+      <p class="note">札所の一覧は Wikidata と Wikipedia から作りました。参拝を記録した寺社が札所と同じなら「済」になります。違う寺社と思われているときは、霊場を開いて札所を押すと、どの寺社か選び直せます。</p>`;
   } else if (RV.v === 'one') {
     const r = rjAll().find(x => x.id === RV.id);
     if (!r) { RV.v = 'list'; return renderRj(); }
@@ -298,11 +298,11 @@ function renderRj() {
     if (!st) { RV.v = 'one'; return renderRj(); }
     const cur = stopShrine(r, st), q = (RV.lq || '').trim();
     const L = SH().filter(s => !q || (s.n + (s.yo || '')).includes(q)).map(s => ({ s, m: st.lat != null && s.lat != null ? meters(s, st) : null })).sort((a, b) => (a.m == null) - (b.m == null) || a.m - b.m).slice(0, 30);
-    box.innerHTML = head(noLb(r, st.no) + ' ' + st.n) + `<p class="note">${esc(r.n)}の${esc(noLb(r, st.no))}を、保存した寺社と結びます。${cur ? '今は「' + esc(cur.n) + '」と結んでいます。' : '今はどの寺社とも結んでいません。'}</p>
-      ${cur ? '<div class="g2"><button type="button" class="btn" id="rjOpen">寺社のページを開く</button><button type="button" class="btn" id="rjUnlink">結びつけを外す</button></div>' : r.my ? '' : '<button type="button" class="btn pri" id="rjSaveSt" style="width:100%"><span class="ti ti-star"></span> この札所を寺社として保存して「行きたい」に入れる</button>'}
+    box.innerHTML = head(noLb(r, st.no) + ' ' + st.n) + `<p class="note">${esc(r.n)}の${esc(noLb(r, st.no))}がどの寺社か、保存した寺社から選びます。${cur ? '今は「' + esc(cur.n) + '」になっています。' : '今はどの寺社にもなっていません。'}</p>
+      ${cur ? '<div class="g2"><button type="button" class="btn" id="rjOpen">寺社のページを開く</button><button type="button" class="btn" id="rjUnlink">この寺社ではない</button></div>' : r.my ? '' : '<button type="button" class="btn pri" id="rjSaveSt" style="width:100%"><span class="ti ti-star"></span> この札所を寺社として保存して「行きたい」に入れる</button>'}
       <div class="rjsec">保存した寺社から選ぶ${st.lat != null ? '（近い順）' : ''}</div>
       <div class="fm"><input id="rjLQ" value="${esc(RV.lq || '')}" placeholder="寺社の名前で探す" aria-label="寺社の名前で探す"></div>
-      <div class="rjl">${L.map(x => `<button type="button" class="rjr" data-lk="${esc(x.s.id)}"><div class="tx"><div>${esc(x.s.n)}</div><small>${esc([placeLb(x.s), x.m != null ? (x.m < 1000 ? x.m + 'm' : (x.m / 1000).toFixed(1) + 'km') : ''].filter(Boolean).join('・'))}</small></div>${cur && cur.id === x.s.id ? '<span class="tag ok">結び中</span>' : ''}</button>`).join('') || '<p class="note">見つかりません。</p>'}</div>`;
+      <div class="rjl">${L.map(x => `<button type="button" class="rjr" data-lk="${esc(x.s.id)}"><div class="tx"><div>${esc(x.s.n)}</div><small>${esc([placeLb(x.s), x.m != null ? (x.m < 1000 ? x.m + 'm' : (x.m / 1000).toFixed(1) + 'km') : ''].filter(Boolean).join('・'))}</small></div>${cur && cur.id === x.s.id ? '<span class="tag ok">今の寺社</span>' : ''}</button>`).join('') || '<p class="note">見つかりません。</p>'}</div>`;
     keepInput('rjLQ', v => RV.lq = v);
   }
   $('rjBack').onclick = () => {
@@ -389,8 +389,8 @@ $('rjBody').addEventListener('click', async e => {
     if (await saveRj({ my }, M.id ? '保存しました' : '「' + one.n + '」を作りました')) { const nw = RJS().my.find(x => !keep.includes(x.id)); RV.id = M.id || (nw && nw.id) || RV.id; RV.v = 'one'; renderRj(); $('ovRj').scrollTop = 0; }
     else t.disabled = false;
   }
-  else if (d.lk) { const link = Object.assign({}, RJS().link, { [RV.id + '|' + RV.st]: d.lk }); if (await saveRj({ link }, '結びました')) { RV.v = 'one'; renderRj(); } }
-  else if (t.id === 'rjUnlink') { const link = Object.assign({}, RJS().link, { [RV.id + '|' + RV.st]: '' }); if (await saveRj({ link }, '結びつけを外しました')) { RV.v = 'one'; renderRj(); } }
+  else if (d.lk) { const link = Object.assign({}, RJS().link, { [RV.id + '|' + RV.st]: d.lk }); if (await saveRj({ link }, 'この寺社にしました')) { RV.v = 'one'; renderRj(); } }
+  else if (t.id === 'rjUnlink') { const link = Object.assign({}, RJS().link, { [RV.id + '|' + RV.st]: '' }); if (await saveRj({ link }, 'この札所の寺社を外しました')) { RV.v = 'one'; renderRj(); } }
   else if (t.id === 'rjOpen') { const st = r.stops.find(s => s.key === RV.st), sh = st && stopShrine(r, st); if (sh) openShrine(sh.id); }
   else if (t.id === 'rjSaveSt') {
     const st = r.stops.find(s => s.key === RV.st); t.disabled = true; t.textContent = '保存しています…';
@@ -1500,7 +1500,7 @@ function editG(id) {
     e.preventDefault();
     const b = bookById($('egB').value), p = Math.round(+$('egP').value), err = m => { $('egErr').textContent = m; };
     if (!(p >= 1 && p <= b.pages)) { err('「' + b.n + '」は 1〜' + b.pages + ' ページです'); $('egP').focus(); return; }
-    if ($('egTwo').checked && p + 1 > b.pages) { err('2ページ分なので ' + p + '・' + (p + 1) + ' ページを使います。「' + b.n + '」は ' + b.pages + ' ページまでです'); $('egP').focus(); return; }
+    if ($('egTwo').checked && p + 1 > b.pages) { err('見開きなので ' + p + '・' + (p + 1) + ' ページを使います。「' + b.n + '」は ' + b.pages + ' ページまでです'); $('egP').focus(); return; }
     const btn = $('egSave'), items = (E.img ? [E.img] : []).concat(E.ex);
     btn.disabled = true; err('');
     try {
@@ -1567,7 +1567,7 @@ function movePage(a, c) {
   const others = [...new Set(SO.pages.slice(c, c + len).filter(x => x && x !== ga))], o = others[0];
   if (!others.length) { put(null, sa, len); put(ga, c, len); }
   else if (others.length === 1 && SO.pages.indexOf(o) === c && SO.pages.filter(x => x === o).length === len && (c + len <= sa || sa + len <= c)) { put(o, sa, len); put(ga, c, len); }
-  else { toast('2ページ分の御朱印があるので、ここには動かせません。空いているページか、同じ大きさの御朱印のところへ動かしてください'); renderSort(); return; }
+  else { toast('見開きの御朱印は2ページ使うので、ここには動かせません。空いているページか、ほかの見開きの御朱印のところへ動かしてください'); renderSort(); return; }
   SO.dirty = true;
   const lb = (s, l) => l > 1 ? (s + 1) + '・' + (s + 2) : String(s + 1);
   toast(o ? lb(sa, len) + 'ページと' + lb(c, len) + 'ページを入れ替えました' : lb(sa, len) + 'ページを' + lb(c, len) + 'ページへ動かしました');
@@ -1847,17 +1847,17 @@ $('addForm').addEventListener('submit', async e => {
     const p = Math.round(+r.p);
     if (!r.p && usedPages(b.id).size >= b.pages) { err('「' + b.n + '」は満帳です。御朱印帳の欄で「＋ 新しい御朱印帳を作る」を選んでください（' + (k + 1) + '体目）'); return; }
     if (!(p >= 1 && p <= b.pages)) { err('「' + b.n + '」は 1〜' + b.pages + ' ページです（' + (k + 1) + '体目）'); $('gp' + k).focus(); return; }
-    if (r.two && p + 1 > b.pages) { err('2ページ分なので ' + p + '・' + (p + 1) + ' ページを使います。「' + b.n + '」は ' + b.pages + ' ページまでです（' + (k + 1) + '体目）'); $('gp' + k).focus(); return; }
+    if (r.two && p + 1 > b.pages) { err('見開きなので ' + p + '・' + (p + 1) + ' ページを使います。「' + b.n + '」は ' + b.pages + ' ページまでです（' + (k + 1) + '体目）'); $('gp' + k).focus(); return; }
   }
   const btn = $('aSave'), items = AF.ph.concat(...AF.rows.map(r => (r.img ? [r.img] : []).concat(r.ex)));
   btn.disabled = true;
   // 電波がないとき（新しい記録だけ）：この端末にためて、つながったら送る
   const keep = async () => {
-    btn.textContent = 'この端末にためています…';
+    btn.textContent = '下書きに残しています…';
     try { await enqueue(AF.pick.id ? null : shrine, { d, t: $('aTime').value, m: $('aMemo').value.trim() }); }
-    catch (x) { err('この端末にためられませんでした（' + msgOf(x) + '）'); return; }
+    catch (x) { err('この端末に下書きとして残せませんでした（' + msgOf(x) + '）'); return; }
     resetAdd(); renderAll(); renderPend(); go('home');
-    toast('電波がないので、この端末にためました。つながったら自動で送ります');
+    toast('電波がないので下書きに残しました。つながったら自動で保存します');
   };
   if (!AF.edit && navigator.onLine === false) { try { await keep(); } finally { btn.disabled = false; btn.textContent = '保存する'; } return; }
   try {
@@ -2128,7 +2128,7 @@ function renderBulk() {
     const n = ok.reduce((a, g) => a + g.ids.filter(id => isG(bkPh(id))).length, 0);
     const b = bookById(BK.book), fp = b ? freePages(b.id) : [];
     $('bulkBody').innerHTML = H + `${BK.gs.length > 1 ? `<div class="miss" style="border-style:solid;margin-top:8px;padding:10px 12px"><p style="font-size:14px;margin:0">写真 ${BK.ph.length}枚を、撮影日と場所から <b>${BK.gs.length}回の参拝</b>に分けました。</p>${BK.saving ? '' : '<button type="button" class="btn" id="bkAll" style="width:100%;margin-top:8px"><span class="ti ti-arrows-join"></span> 全部を1回の参拝にまとめる</button>'}</div>` : ''}
-    <p class="note" style="margin-top:4px">寺社と参拝日を確かめてください。写真を押して選ぶと、切り抜き・回転・境内などの写真にする・見開きにするなどができます。横長の写真は見開きの御朱印にしています。</p>
+    <p class="note" style="margin-top:4px">寺社と参拝日を確かめてください。写真を押すと、切り抜き・回転や、見開き・境内などの写真への切り替えができます（横長の写真は最初から見開きです）。</p>
     ${BK.gs.map(cardHtml).join('')}
     <div style="margin-top:12px">${pick('bkMore', 'ほかの参拝の写真を足す', false)}<p class="note" style="margin:6px 0 0">同じ参拝の写真は、カードの「＋足す」から。ここから足した写真も、撮影日が同じなら同じ参拝にまとめます。</p><span class="note" id="bkLoad" style="display:block;margin-top:6px"></span></div>
     <div class="bulkbar">
@@ -2233,7 +2233,7 @@ async function bulkSave() {
     const k = free.findIndex((x, i) => free[i + 1] === x + 1 && x + 1 <= b.pages);
     if (k >= 0) { plan.set(p.id, free[k]); free.splice(k, 2); }
   }
-  if (plan.size < n) { toast('「' + b.n + '」の空きページが足りません（空き ' + fp.length + 'ページ・必要 ' + need + 'ページ' + (need > n ? '。2ページ分は続いた空きが要ります' : '') + '）。ページ数を増やすか、別の帳を選んでください'); return; }
+  if (plan.size < n) { toast('「' + b.n + '」の空きページが足りません（空き ' + fp.length + 'ページ・必要 ' + need + 'ページ' + (need > n ? '。見開きは続いた空きが要ります' : '') + '）。ページ数を増やすか、別の帳を選んでください'); return; }
   BK.saving = true; BK.retry = false; BK.sel = null; rerender();
   const btn = () => $('bkSave'), before = allG().length, full = [], rjB = rjSnap();
   let cnt = 0, saved = 0, firstV = '';
@@ -2585,12 +2585,12 @@ async function enqueue(shrine, v) {
     ph: AF.ph.map(P), g: AF.rows.map(x => ({ b: x.b, p: Math.round(+x.p), two: !!x.two, fee: Math.round(+x.fee) || 0, m: x.m || '', fav: !!x.fav, img: x.img ? P(x.img) : null, ex: x.ex.map(P) })), err: '' };
   await QDB.put(e); QUEUE.push(e);
 }
-function renderPend() { const n = QUEUE.length; $('pendNote').textContent = n ? '（まだ送っていない記録：' + n + '件）' : ''; }
+function renderPend() { const n = QUEUE.length; $('pendNote').textContent = n ? '（まだ保存していない記録：' + n + '件）' : ''; }
 function pendHtml() {
   if (!QUEUE.length) return '';
   const th = P => P ? (P.thumb ? `<img src="${P.thumb}" alt="">` : P.up ? `<img data-pid="${esc(P.up.t)}" alt="">` : '') : '';
-  return `<h2>まだ送っていない記録 <small>${QUEUE.length}件</small></h2>` + QUEUE.map(e => `<div class="row qrow"><div class="fth"><div class="paper${(e.g[0] && e.g[0].img) ? '' : ' nog'}">${th(e.g[0] && e.g[0].img) || '<span class="ti ti-building-community"></span>'}</div></div><div class="tx"><div class="t1">${esc(qName(e))} <span class="tag">未送信</span></div><div class="t2">${dmain(e.d)}・${e.g.length ? '御朱印 ' + e.g.length + '体' : '参拝のみ'}</div>${e.err ? `<div class="t2" style="color:var(--acc)">${esc(e.err)}</div><div style="margin-top:4px;display:flex;gap:8px"><button type="button" class="dirb" data-qre="${esc(e.qid)}">もう一度送る</button><button type="button" class="dirb" data-qx="${esc(e.qid)}">捨てる</button></div>` : ''}</div></div>`).join('')
-    + `<p class="note" style="margin:4px 0 0">${navigator.onLine === false ? '電波が戻ったら自動で送ります。' : '<button type="button" class="lnk" id="qGo" style="padding:0;min-height:32px">今すぐ送る</button>'}</p>`;
+  return `<h2>まだ保存していない記録（圏外で記録したもの） <small>${QUEUE.length}件</small></h2>` + QUEUE.map(e => `<div class="row qrow"><div class="fth"><div class="paper${(e.g[0] && e.g[0].img) ? '' : ' nog'}">${th(e.g[0] && e.g[0].img) || '<span class="ti ti-building-community"></span>'}</div></div><div class="tx"><div class="t1">${esc(qName(e))} <span class="tag">未送信</span></div><div class="t2">${dmain(e.d)}・${e.g.length ? '御朱印 ' + e.g.length + '体' : '参拝のみ'}</div>${e.err ? `<div class="t2" style="color:var(--acc)">${esc(e.err)}</div><div style="margin-top:4px;display:flex;gap:8px"><button type="button" class="dirb" data-qre="${esc(e.qid)}">もう一度送る</button><button type="button" class="dirb" data-qx="${esc(e.qid)}">捨てる</button></div>` : ''}</div></div>`).join('')
+    + `<p class="note" style="margin:4px 0 0">${navigator.onLine === false ? '電波が戻ったら自動で保存します。' : '<button type="button" class="lnk" id="qGo" style="padding:0;min-height:32px">今すぐ保存する</button>'}</p>`;
 }
 // 送れなかった記録のページが埋まっていたら、空いているページに動かす
 function fixQPages(e) {
@@ -2609,7 +2609,7 @@ document.addEventListener('click', async e => {
   const r = e.target.closest('[data-qre]');
   if (r) { const q = QUEUE.find(x => x.qid === r.dataset.qre); if (q) { try { D = await call('getData'); cache(); } catch (x) { if (x.message !== 'AUTH') toast(msgOf(x)); return; } fixQPages(q); q.err = ''; await QDB.put(q); flushQueue(true); } return; }
   const x = e.target.closest('[data-qx]');
-  if (x) ask('この送っていない記録を捨てます。写真も消え、元に戻せません。', '捨てる', async () => { await QDB.del(x.dataset.qx); QUEUE = QUEUE.filter(q => q.qid !== x.dataset.qx); renderHome(); renderPend(); });
+  if (x) ask('このまだ保存していない記録を捨てます。写真も消え、元に戻せません。', '捨てる', async () => { await QDB.del(x.dataset.qx); QUEUE = QUEUE.filter(q => q.qid !== x.dataset.qx); renderHome(); renderPend(); });
 });
 let flushing = false;
 async function flushQueue(byHand) {
@@ -2643,7 +2643,7 @@ async function flushQueue(byHand) {
       }
     }
   } finally { flushing = false; renderAll(); renderPend(); }
-  if (sent) toast('ためていた記録を ' + sent + '件送りました' + (gs ? '（御朱印 ' + gs + '体）' : '') + (QUEUE.length ? '。送れなかった記録がホームにあります' : ''));
+  if (sent) toast('圏外で記録した ' + sent + '件を保存しました' + (gs ? '（御朱印 ' + gs + '体）' : '') + (QUEUE.length ? '。保存できなかった記録がホームにあります' : ''));
   else if (byHand && off) toast(msgOf(new Error('OFFLINE')));
 }
 window.addEventListener('online', () => { flushQueue(); if (BK.retry && !BK.saving) bulkSave(); });
