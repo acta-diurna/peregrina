@@ -228,7 +228,7 @@ function rjStat() {
   const L = rjOn().map(r => [r, rjProg(r)]);
   const rank = p => p.done && p.done < p.total ? 2 : p.done ? 0 : 1;
   L.sort((a, b) => rank(b[1]) - rank(a[1]) || b[1].done / b[1].total - a[1].done / a[1].total);
-  $('stRj').innerHTML = L.length ? L.slice(0, 3).map(x => rjCard(x[0], x[1])).join('') : '<p class="note">霊場を足すと、ここに進み具合が出ます。</p>';
+  $('stRj').innerHTML = L.length ? L.slice(0, 3).map(x => rjCard(x[0], x[1])).join('') : '<p class="note">霊場を追加すると、ここに進み具合が出ます。</p>';
 }
 $('stRj').addEventListener('click', e => { const b = e.target.closest('[data-rj]'); if (b) openRj('one', b.dataset.rj); });
 $('rjAll').onclick = () => openRj('list');
@@ -252,7 +252,7 @@ function renderRj() {
     box.innerHTML = head('霊場・巡礼') + `<div class="chips" style="margin-top:4px">${[['all', 'すべて'], ['go', '巡り中'], ['fin', '結願']].map(c => `<button type="button" class="chip${RV.f === c[0] ? ' on' : ''}" data-rf="${c[0]}">${c[1]}</button>`).join('')}</div>
       ${RV.f !== 'fin' ? sec('巡り中', go) : ''}${RV.f !== 'go' ? sec('結願', fin) : ''}${RV.f === 'all' ? sec('まだ', not) : ''}
       ${!L.length ? '<p class="note">一覧に出している霊場はありません。</p>' : RV.f === 'go' && !go.length ? '<p class="note">巡り中の霊場はありません。</p>' : RV.f === 'fin' && !fin.length ? '<p class="note">結願した霊場はまだありません。</p>' : ''}
-      <button type="button" class="rjadd" id="rjAdd"><span class="ti ti-plus"></span> 霊場を足す（関東の外・自分で作る）</button>
+      <button type="button" class="rjadd" id="rjAdd"><span class="ti ti-plus"></span> 霊場を追加（関東の外・自分で作る）</button>
       <p class="note">札所の一覧は Wikidata と Wikipedia から作りました。参拝を記録した寺社が札所と同じなら「済」になります。違う寺社と思われているときは、霊場を開いて札所を押すと、どの寺社か選び直せます。</p>`;
   } else if (RV.v === 'one') {
     const r = rjAll().find(x => x.id === RV.id);
@@ -273,13 +273,13 @@ function renderRj() {
       ${r.my ? '<div class="g2" style="margin-top:12px"><button type="button" class="btn" id="rjEdit"><span class="ti ti-pencil"></span> 編集</button><button type="button" class="btn dng" id="rjDel"><span class="ti ti-trash"></span> この霊場を消す</button></div>' : on ? '<button type="button" class="lnk" id="rjOff" style="width:100%;margin-top:10px">この霊場を一覧から外す（記録は消えません）</button>' : '<button type="button" class="btn pri" id="rjOn" style="width:100%;margin-top:10px">この霊場を一覧に入れる</button>'}`;
   } else if (RV.v === 'add') {
     const on = RJS().on, q = RV.q.trim(), hit = r => !q || (r.n + r.sub).includes(q);
-    const item = r => { const d = rjProg(r).done; return `<div class="rjr"><div class="tx"><div>${esc(r.n)}</div><small>${esc(r.sub || '')}・${new Set(r.stops.map(s => s.no)).size}${unitOf(r)}${d ? '・行った札所 ' + d : ''}</small></div>${on.includes(r.id) ? `<button type="button" class="tag tb" data-rj="${esc(r.id)}">入っています</button>` : `<button type="button" class="tag tb" data-ron="${esc(r.id)}">＋ 足す</button>`}</div>`; };
+    const item = r => { const d = rjProg(r).done; return `<div class="rjr"><div class="tx"><div>${esc(r.n)}</div><small>${esc(r.sub || '')}・${new Set(r.stops.map(s => s.no)).size}${unitOf(r)}${d ? '・行った札所 ' + d : ''}</small></div>${on.includes(r.id) ? `<button type="button" class="tag tb" data-rj="${esc(r.id)}">入っています</button>` : `<button type="button" class="tag tb" data-ron="${esc(r.id)}">＋ 追加</button>`}</div>`; };
     const B = RJB().filter(hit), off = RJS().my.filter(m => !on.includes(m.id));
-    box.innerHTML = head('霊場を足す') + `<div class="fm"><input id="rjQ" value="${esc(RV.q)}" placeholder="霊場の名前で探す" aria-label="霊場の名前で探す"></div>
+    box.innerHTML = head('霊場を追加') + `<div class="fm"><input id="rjQ" value="${esc(RV.q)}" placeholder="霊場の名前で探す" aria-label="霊場の名前で探す"></div>
       <div class="rjsec">関東（最初から入っています）</div><div class="rjl">${B.filter(r => r.area === 'kanto').map(item).join('') || '<p class="note">見つかりません。</p>'}</div>
-      <div class="rjsec">関東の外（行くときに足す）</div><div class="rjl">${B.filter(r => r.area === 'out').map(item).join('') || '<p class="note">見つかりません。</p>'}</div>
+      <div class="rjsec">関東の外（行くときに追加）</div><div class="rjl">${B.filter(r => r.area === 'out').map(item).join('') || '<p class="note">見つかりません。</p>'}</div>
       <div class="rjsec">自分で作る</div>${off.length ? '<div class="rjl">' + rjAll().filter(r => r.my && !on.includes(r.id)).map(item).join('') + '</div>' : ''}<button type="button" class="rjadd" id="rjMake"><span class="ti ti-plus"></span> 保存した寺社から霊場を作る（七福神めぐりなど）</button>
-      <p class="note">「行った札所」は、もう参拝の記録がある札所の数です。足すと、その分は最初から済みになります。ここにない霊場は、自分で作ってください。</p>`;
+      <p class="note">「行った札所」は、もう参拝の記録がある札所の数です。追加すると、その分は最初から済みになります。ここにない霊場は、自分で作ってください。</p>`;
     keepInput('rjQ', v => RV.q = v);
   } else if (RV.v === 'make') {
     const M = RV.mk, q = (M.q || '').trim();
@@ -361,7 +361,7 @@ $('rjBody').addEventListener('click', async e => {
   else if (t.id === 'rjAdd') { RV.v = 'add'; RV.q = ''; renderRj(); $('ovRj').scrollTop = 0; }
   else if (d.ron) { const nm = (rjAll().find(x => x.id === d.ron) || {}).n; await saveRj({ on: RJS().on.concat(d.ron) }, '「' + nm + '」を足しました'); }
   else if (t.id === 'rjOn') { await saveRj({ on: RJS().on.concat(r.id) }, '一覧に入れました'); }
-  else if (t.id === 'rjOff') ask('「' + r.n + '」を一覧から外します。参拝の記録は消えません。あとで「霊場を足す」から戻せます。', '外す', async () => { if (await saveRj({ on: RJS().on.filter(x => x !== r.id) }, '一覧から外しました')) { RV.v = 'list'; renderRj(); } });
+  else if (t.id === 'rjOff') ask('「' + r.n + '」を一覧から外します。参拝の記録は消えません。あとで「霊場を追加」から戻せます。', '外す', async () => { if (await saveRj({ on: RJS().on.filter(x => x !== r.id) }, '一覧から外しました')) { RV.v = 'list'; renderRj(); } });
   else if (t.id === 'rjWishAll') {
     const p = rjProg(r), todo = p.rows.filter(x => !p.doneNos.includes(x.no) && !(x.sh && x.sh.wish));
     if (!todo.length) { toast('まだの所は、もう全部行きたい寺社に入っています'); return; }
@@ -878,7 +878,7 @@ let FM = null;
 function openForm(mode, s) {
   FM = { mode, s: Object.assign({}, s) };
   const x = FM.s, ed = mode === 'edit';
-  const head = ed ? '寺社を編集' : x.pin ? 'この場所に寺社を足す' : mode === 'manual' ? '寺社を手で入力' : '寺社を保存';
+  const head = ed ? '寺社を編集' : x.pin ? 'この場所に寺社を追加' : mode === 'manual' ? '寺社を手で入力' : '寺社を保存';
   $('wishBody').innerHTML = `<div class="ovh"><button class="ib" id="fmBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">${head}</div></div>
   <form class="fm" id="shForm" autocomplete="off" novalidate>
   ${mode === 'new' ? '<div class="src" style="margin:0 0 4px">検索結果から自動で入れました（直せます）</div>' : ''}
@@ -1426,7 +1426,7 @@ function openG(id, keep) {
   ${(g.ex || []).length ? `<div style="font-size:13px;color:var(--mute);margin-top:14px">追加の写真 ${g.ex.length}枚</div><div class="exs">${g.ex.map(p => `<div><img data-pid="${esc(p.t)}" data-vf="${esc(p.f)}" alt="追加の写真"></div>`).join('')}</div>` : ''}
   <div class="g2" style="margin-top:16px"><button class="btn" id="gShrine"><span class="ti ti-building-community"></span> 寺社のページ</button><button class="btn" id="gBook"><span class="ti ti-book-2"></span> 御朱印帳で見る</button></div>
   <div class="nav2" style="margin-top:12px"><button class="btn" ${nb(-1)}><span class="ti ti-chevron-left"></span> 新しい御朱印</button><button class="btn" ${nb(1)}>古い御朱印 <span class="ti ti-chevron-right"></span></button></div>
-  <p class="note">写真の差し替え・ページや初穂料の修正・削除は「編集」から。参拝日や境内の写真は <button type="button" class="lnk" data-ev="${esc(v.id)}" style="padding:0;min-height:0;font-size:inherit">参拝を編集</button> から直せます。写真を押すと大きく見られます。</p>`;
+  <p class="note">写真の差し替え、ページや初穂料を直す・消すのは「編集」から。参拝日や境内の写真は <button type="button" class="lnk" data-ev="${esc(v.id)}" style="padding:0;min-height:0;font-size:inherit">参拝を編集</button> から直せます。写真を押すと大きく見られます。</p>`;
   $('ovG').classList.add('on'); $('ovG').scrollTop = keep ? y : 0;
   fillPhotos($('gBody')); fillFull($('gBody'));
   $('gBack').onclick = () => { $('ovG').classList.remove('on'); curG = null; };
@@ -1457,7 +1457,7 @@ function editG(id) {
   <div class="src" id="egPN"></div>
   <label for="egF">初穂料（円）</label><input id="egF" type="number" min="0" step="100" inputmode="numeric" value="${+g.fee || 0}">
   <label for="egM">メモ</label><textarea id="egM" maxlength="300" placeholder="限定の御朱印・書いてくださった方など">${esc(g.m || '')}</textarea>
-  ${(bookById(g.b) || {}).ord !== 'hand' ? '<p class="note" style="margin-top:4px">この帳は参拝日順に自動で並ぶので、ページはあとで並べ直されます。自分で決めたいときは、帳の「並べ替え」を使ってください。</p>' : ''}
+  ${(bookById(g.b) || {}).ord !== 'hand' ? '<p class="note" style="margin-top:4px">この御朱印帳は参拝日順に自動で並ぶので、ページはあとで並べ直されます。自分で決めたいときは、御朱印帳の「並べ替え」を使ってください。</p>' : ''}
   <label class="ckb"><input type="checkbox" id="egTwo"${g.two ? ' checked' : ''}> 見開き（2ページ分。次のページも使う）</label>
   <label class="ckb"><input type="checkbox" id="egFav"${g.fav ? ' checked' : ''}> お気に入り</label>
   <label for="egV">参拝</label><select id="egV"><option value="">この参拝のまま（${esc(shortName(s.n))}・${sdate(v.d)}）</option>${others.map(o => `<option value="${esc(o.id)}">別の参拝へ移す：${esc(shortName((shById(o.s) || {}).n))}・${sdate(o.d)}</option>`).join('')}</select>
@@ -1482,7 +1482,7 @@ function editG(id) {
     const b = bookById($('egB').value), p = Math.round(+$('egP').value), two = $('egTwo').checked, ps = two ? [p, p + 1] : [p];
     const os = []; for (const w of D.visits) for (const y of w.g || []) if (y !== g && y.b === b.id && gps(y).some(q => ps.includes(q))) os.push({ v: w, g: y });
     const o = os[0], swap = os.length === 1 && o.g.p === p && !!o.g.two === two;
-    $('egPN').textContent = ps[ps.length - 1] > b.pages ? '「' + b.n + '」は ' + b.pages + ' ページまでです' : !os.length ? '' : swap ? pLb(o.g) + 'ページには ' + ((shById(o.v.s) || {}).n || '') + ' の御朱印があります。保存すると入れ替えます' : ps.join('・') + 'ページには、もう御朱印があります（2ページ分とは入れ替えられません）';
+    $('egPN').textContent = ps[ps.length - 1] > b.pages ? '「' + b.n + '」は ' + b.pages + ' ページまでです' : !os.length ? '' : swap ? pLb(o.g) + 'ページには ' + ((shById(o.v.s) || {}).n || '') + ' の御朱印があります。保存すると入れ替えます' : ps.join('・') + 'ページには、もう御朱印があります（見開きの御朱印とは入れ替えられません）';
   };
   drawPh(); drawEx(); pn();
   $('ovEdit').classList.add('on'); $('ovEdit').scrollTop = 0;
@@ -1529,7 +1529,7 @@ function editG(id) {
 $('bfDel').onclick = () => {
   const b = bookById(bf.id); if (!b) return;
   const n = allG().filter(o => o.g.b === b.id).length;
-  if (n) { $('bfErr').textContent = '御朱印が ' + n + ' 体入っているので消せません。先に御朱印を別の帳へ移すか、消してください。'; return; }
+  if (n) { $('bfErr').textContent = '御朱印が ' + n + ' 体入っているので消せません。先に御朱印を別の御朱印帳へ移すか、消してください。'; return; }
   ask('御朱印帳「' + b.n + '」を消します。30日のあいだは設定の「ごみ箱」から元に戻せます。', '消す', async () => {
     try { const r = await call('delBook', b.id); D = r.data; cache(); $('ovBook').classList.remove('on'); if (bk.id === b.id) showShelf(); renderAll(); toast('ごみ箱に入れました'); }
     catch (err) { if (err.message !== 'AUTH') $('bfErr').textContent = msgOf(err); }
@@ -1555,7 +1555,7 @@ function renderSort() {
     if (!SO.dirty) { $('ovSort').classList.remove('on'); return; }
     const map = {}; SO.pages.forEach((gid, k) => { if (gid && map[gid] == null) map[gid] = k + 1; });
     const btn = $('soDone'); btn.disabled = true; btn.textContent = '保存しています…';
-    try { const r = await call('setPages', bk.id, map); D = r.data; cache(); $('ovSort').classList.remove('on'); renderAll(); toast(b.ord === 'hand' ? '並べ替えを保存しました' : '並べ替えを保存しました。この帳は参拝日順の自動の並びをやめました（帳の編集で戻せます）'); }
+    try { const r = await call('setPages', bk.id, map); D = r.data; cache(); $('ovSort').classList.remove('on'); renderAll(); toast(b.ord === 'hand' ? '並べ替えを保存しました' : '並べ替えを保存しました。この御朱印帳は参拝日順の自動の並びをやめました（御朱印帳の編集で戻せます）'); }
     catch (err) { if (err.message !== 'AUTH') toast(msgOf(err)); btn.disabled = false; btn.textContent = '完了'; }
   };
 }
@@ -2092,7 +2092,7 @@ function cardHtml(g, gi) {
     <p class="note" style="margin-top:6px">境内などの写真や見開きの御朱印は、上の写真を押して選ぶと切り替えられます（横長の写真は最初から見開きにしています）。</p></div>` : '';
   return `<div class="bcard${need ? ' need' : ''}">
   <div class="bhead"><span>${BK.gs.length > 1 ? '参拝 ' + (gi + 1) + '・' : ''}御朱印 ${nG}体${nP ? '・境内などの写真 ' + nP + '枚' : ''}</span>${need ? '<span class="need-tag">要確認</span>' : '<span class="ok-tag">OK</span>'}</div>
-  <div class="bth">${g.ids.map(id => bulkThumb(bkPh(id))).join('')}<label class="badd" aria-label="この参拝に写真を足す"><span class="ti ti-plus"></span><small>足す</small><input type="file" accept="image/*" multiple data-badd="${gi}"></label></div>
+  <div class="bth">${g.ids.map(id => bulkThumb(bkPh(id))).join('')}<label class="badd" aria-label="この参拝に写真を追加"><span class="ti ti-plus"></span><small>追加</small><input type="file" accept="image/*" multiple data-badd="${gi}"></label></div>
   ${sp ? `<div class="bact"><button type="button" class="dirb" data-bcrop="1"><span class="ti ti-crop"></span> 切り抜く</button><button type="button" class="dirb" data-brot="1"><span class="ti ti-rotate-clockwise"></span> 回転</button><button type="button" class="dirb" data-bkind="1"><span class="ti ti-${isG(sp) ? 'photo' : 'stamp'}"></span> ${isG(sp) ? '境内などの写真にする' : '御朱印にする'}</button>${isG(sp) ? `<button type="button" class="dirb" data-btwo="1"><span class="ti ti-book-2"></span> ${sp.two ? '見開きをやめる（1ページ）' : '見開きにする（2ページ分）'}</button>` : ''}${g.ids.length > 1 ? '<button type="button" class="dirb" data-bout="1"><span class="ti ti-arrows-split"></span> 別の参拝に分ける</button>' : ''}<button type="button" class="dirb" data-bdel="1"><span class="ti ti-x"></span> この写真を外す</button></div>` : ''}
   <label style="display:block;font-size:12px;color:var(--mute);margin-top:8px">寺社${u.near ? '（近くの寺社を探しています…）' : g.cands && g.cands.length ? (g.sh ? '（近くの寺社）' : '（近くの寺社から、御朱印を受けた所を選んでください）') : ''}</label>
   ${cands}${shBox}
@@ -2131,7 +2131,7 @@ function renderBulk() {
     $('bulkBody').innerHTML = H + `${BK.gs.length > 1 ? `<div class="miss" style="border-style:solid;margin-top:8px;padding:10px 12px"><p style="font-size:14px;margin:0">写真 ${BK.ph.length}枚を、撮影日と場所から <b>${BK.gs.length}回の参拝</b>に分けました。</p>${BK.saving ? '' : '<button type="button" class="btn" id="bkAll" style="width:100%;margin-top:8px"><span class="ti ti-arrows-join"></span> 全部を1回の参拝にまとめる</button>'}</div>` : ''}
     <p class="note" style="margin-top:4px">寺社と参拝日を確かめてください。写真を押すと、切り抜き・回転や、見開き・境内などの写真への切り替えができます（横長の写真は最初から見開きです）。</p>
     ${BK.gs.map(cardHtml).join('')}
-    <div style="margin-top:12px">${pick('bkMore', 'ほかの参拝の写真を足す', false)}<p class="note" style="margin:6px 0 0">同じ参拝の写真は、カードの「＋足す」から。ここから足した写真も、撮影日が同じなら同じ参拝にまとめます。</p><span class="note" id="bkLoad" style="display:block;margin-top:6px"></span></div>
+    <div style="margin-top:12px">${pick('bkMore', 'ほかの参拝の写真を追加', false)}<p class="note" style="margin:6px 0 0">同じ参拝の写真は、カードの「＋追加」から。ここから追加した写真も、撮影日が同じなら同じ参拝にまとめます。</p><span class="note" id="bkLoad" style="display:block;margin-top:6px"></span></div>
     <div class="bulkbar">
      <div class="setrow" style="padding-top:0"><div>入れる御朱印帳<small>${b ? (fp.length ? (b.ord !== 'hand' ? '参拝日順に自動で並べます（空き ' + fp.length + 'ページ）' : '参拝日の古い順に ' + fp[0] + 'ページ目から並べます（空き ' + fp.length + 'ページ）') : '空きページがありません') : '御朱印帳を選んでください'}</small></div><select id="bkBook" aria-label="入れる御朱印帳">${D && D.books.length ? '' : '<option value="">（まだありません）</option>'}${bookOpts(BK.book)}</select></div>
      ${need && ok.length ? `<p style="font-size:13px;color:var(--mute);margin:8px 0">要確認の ${need}件は下書きに残り、あとで続きから確かめられます。</p>` : '<div style="height:8px"></div>'}
@@ -2234,7 +2234,7 @@ async function bulkSave() {
     const k = free.findIndex((x, i) => free[i + 1] === x + 1 && x + 1 <= b.pages);
     if (k >= 0) { plan.set(p.id, free[k]); free.splice(k, 2); }
   }
-  if (plan.size < n) { toast('「' + b.n + '」の空きページが足りません（空き ' + fp.length + 'ページ・必要 ' + need + 'ページ' + (need > n ? '。見開きは続いた空きが要ります' : '') + '）。ページ数を増やすか、別の帳を選んでください'); return; }
+  if (plan.size < n) { toast('「' + b.n + '」の空きページが足りません（空き ' + fp.length + 'ページ・必要 ' + need + 'ページ' + (need > n ? '。見開きは続いた空きが要ります' : '') + '）。ページ数を増やすか、別の御朱印帳を選んでください'); return; }
   BK.saving = true; BK.retry = false; BK.sel = null; rerender();
   const btn = () => $('bkSave'), before = allG().length, full = [], rjB = rjSnap();
   let cnt = 0, saved = 0, firstV = '';
@@ -2325,7 +2325,7 @@ function renderWel() {
     $('wlNext').onclick = $('wlSkip').onclick = () => { WL.step = 2; renderWel(); };
     return;
   }
-  $('welBody').innerHTML = `${dots}<h2 style="margin-top:8px">最初の御朱印帳</h2><p style="font-size:14px;margin:0">記録した御朱印を入れる帳を1冊作ります。手元の御朱印帳に合わせても、「${y}年度」のように年ごとにまとめても構いません。</p>
+  $('welBody').innerHTML = `${dots}<h2 style="margin-top:8px">最初の御朱印帳</h2><p style="font-size:14px;margin:0">記録した御朱印を入れる御朱印帳を1冊作ります。手元の御朱印帳に合わせても、「${y}年度」のように年ごとにまとめても構いません。</p>
   <form class="fm" id="wlBook" novalidate><label for="wlN">名前</label><input id="wlN" value="${esc(WL.name)}" maxlength="20"><div class="chips" id="wlSug" style="margin-top:8px">${bookSug().map(s => `<button type="button" class="chip" data-ws="${esc(s)}">${esc(s)}</button>`).join('')}</div>
   <label for="wlP">ページ数</label><input id="wlP" type="number" min="1" max="200" inputmode="numeric" value="${WL.pages}">
   <label>表紙の色</label><div class="chips" id="wlCol">${COLS.map(c => colChip(c, c === WL.col, 'data-wc')).join('')}</div>
