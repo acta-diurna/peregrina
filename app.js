@@ -744,7 +744,7 @@ function drawPins() {
   });
   if (!mapFit && list.length) { mapFit = true; LM.fitBounds(L.latLngBounds(list.map(s => [s.lat, s.lon])).pad(0.25), { maxZoom: 13 }); }
   const near = z >= 14 && mapF !== 'went' && !f.r;
-  $('mapLg').innerHTML = `<span>${pinSvg('神社', SHU, false, 20)}行った</span><span>${pinSvg('神社', KIN, false, 20)}行きたい寺社</span><span>${pinSvg('寺', SHU, false, 20)}お寺</span>${near ? `<span>${pinSvg('神社', '', true, 20)}まだ行っていない寺社</span>` : ''}`;
+  $('mapLg').innerHTML = `<span>${pinSvg('神社', SHU, false, 20)}行った寺社</span><span>${pinSvg('神社', KIN, false, 20)}行きたい寺社</span><span>${pinSvg('寺', SHU, false, 20)}お寺</span>${near ? `<span>${pinSvg('神社', '', true, 20)}まだ行っていない寺社</span>` : ''}`;
   nearSoon();
 }
 // 拡大したとき（14 以上）：地図の真ん中のまわりの寺社を OpenStreetMap（Photon）から
