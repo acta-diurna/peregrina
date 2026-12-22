@@ -415,3 +415,51 @@ html.iosf[data-skin^=d] .tabs{margin-bottom:calc(10px + max(env(safe-area-inset-
 /* iPhone の日付の欄が枠からはみ出さないように */
 input[type=date],input[type=time]{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none;appearance:none}
 input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:left}
+
+/* 参拝日の暦 */
+.kyo{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.ky{font-size:11px;line-height:1.5;padding:0 7px;border-radius:5px;border:.5px solid var(--line);color:var(--mute);white-space:nowrap}
+.ky.h{color:var(--acc);border-color:var(--acc)}
+.ky.g{color:var(--ink);border-color:var(--hline)}
+.kyr{display:flex;justify-content:space-between;padding:9px 0;border-bottom:.5px solid var(--line);font-size:14px}
+.kyr:last-child{border-bottom:0}
+.kyr b{font-weight:500;color:var(--acc)}
+/* 1日のめぐり */
+.dayb{display:flex;align-items:center;gap:12px;width:100%;margin-top:14px;padding:12px 14px;background:var(--surf);border:.5px solid var(--acc);border-radius:var(--r);color:var(--ink);cursor:pointer;text-align:left;font:inherit}
+.dayb>.ti:first-child{font-size:22px;color:var(--acc)}
+.dayb span b{display:block;font-weight:500;font-size:15px}
+.dayb span small{font-size:12px;color:var(--mute)}
+.dayb>span:nth-child(2){flex:1}
+.daymap{height:230px;border-radius:var(--r);margin:12px 0 4px;overflow:hidden;position:relative;z-index:0;background:var(--surf)}
+.daymap>svg{display:block;width:100%;height:100%}
+.npin{background:none;border:0}
+.npin span,.dnum{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#c0463a;color:#fff;font-size:12px;font-weight:600;font-family:-apple-system,sans-serif;flex:none}
+.npin span{border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);box-sizing:border-box}
+.npin.me span{background:#3b82f6;width:18px;height:18px}
+.dth{width:38px;height:52px;border-radius:3px;overflow:hidden;background:var(--paper);flex:none}
+.dth img{width:100%;height:100%;object-fit:cover;display:block}
+.dcard{display:block;width:100%;text-align:left;font:inherit;color:var(--ink);background:var(--surf);border:.5px solid var(--hline);border-radius:var(--r);padding:11px 13px;margin-bottom:8px;cursor:pointer}
+.dcard .dh{display:flex;justify-content:space-between;gap:8px}
+.dcard .dh b{font-weight:500}
+.dcard .dh small,.dcard .dr{font-size:12px;color:var(--mute)}
+.dcard .dts{display:flex;gap:5px;margin-top:7px;overflow:hidden}
+.dcard .dts .dth{width:30px;height:41px}
+/* 画像にして送る */
+.shpv{background:var(--surf);border-radius:var(--r);padding:12px;display:grid;place-items:center;min-height:200px}
+.shpv img{max-width:100%;max-height:52vh;display:block;border-radius:6px;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.shopt{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0 4px}
+.shopt label{display:flex;align-items:center;gap:7px;font-size:14px;cursor:pointer}
+.shopt input{width:20px;height:20px;margin:0;accent-color:var(--acc)}
+/* 回る順番 */
+.rtck{display:flex;align-items:center;gap:11px;padding:10px 0;border-bottom:.5px solid var(--line);cursor:pointer}
+.rtck input{width:22px;height:22px;margin:0;flex:none;accent-color:var(--acc)}
+.rtck span{flex:1;min-width:0}
+.rtck b{display:block;font-weight:400;font-family:var(--tf);font-size:15px}
+.rtck small{font-size:12px;color:var(--mute)}
+.rtbar{position:sticky;bottom:0;padding:10px 0 calc(6px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,var(--bg) 30%)}
+.rtrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:.5px solid var(--line)}
+.rtrow .tx{flex:1;min-width:0}
+.rtrow .t1{font-family:var(--tf);font-size:15px}
+.rtrow .t2{font-size:12px;color:var(--mute)}
+.rtrow .ib{width:34px;height:34px;min-height:34px}
+.rtrow .ib:disabled{opacity:.25}

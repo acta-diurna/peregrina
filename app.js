@@ -125,11 +125,12 @@ const WD = '日月火水木金土';
 function renderStat() {
   const Y = new Date().getFullYear(), V = D ? D.visits : [];
   const yk = stYr === 'this' ? String(Y) : stYr === 'last' ? String(Y - 1) : 'all';
-  yearCard(Y); rjStat();
+  yearCard(Y); rjStat(); daysStat(yk);
   $('yrChips').innerHTML = [['this', '今年'], ['last', '去年'], ['all', '全期間']].map(y => `<button type="button" class="chip${y[0] === stYr ? ' on' : ''}" data-yr="${y[0]}" aria-pressed="${y[0] === stYr}">${y[1]}${y[0] !== 'all' ? '（' + (y[0] === 'this' ? Y : Y - 1) + '）' : ''}</button>`).join('');
   const vs = V.filter(v => yk === 'all' || String(v.d).startsWith(yk));
   const S = id => shById(id) || {};
   const gn = vs.reduce((a, v) => a + (v.g || []).length, 0);
+  kyoStat(vs);
   const pf = new Set(vs.map(v => S(v.s).p).filter(Boolean));
   const sh = new Set(vs.map(v => v.s));
   $('stFigs').innerHTML = [[vs.length, '参拝'], [gn, '御朱印'], [sh.size, '寺社'], [pf.size + '<small style="font-size:13px;color:var(--mute)"> / 47</small>', '都道府県']].map(f => `<div class="fig3"><b>${f[0]}</b><span>${f[1]}</span></div>`).join('');
@@ -1410,12 +1411,12 @@ function openG(id, keep) {
   const { v, g } = x, s = shById(v.s) || { n: '' }, b = bookById(g.b) || { n: '（なし）' };
   const list = allG(), k = list.findIndex(o => o.g.id === id);
   const nb = d => { const o = list[k + d]; return o ? `data-gn="${esc(o.g.id)}"` : 'disabled style="opacity:.35"'; };
-  $('gBody').innerHTML = `<div class="ovh" style="justify-content:space-between;margin-right:-10px"><button class="ib" id="gBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div style="display:flex;align-items:center;gap:2px"><button type="button" class="dirb" id="gEdit" style="font-size:13px;min-height:36px;padding:4px 14px"><span class="ti ti-pencil"></span> 編集</button><button class="ib favb${g.fav ? ' on' : ''}" id="gFav" aria-label="お気に入り" aria-pressed="${!!g.fav}"><span class="ti ti-heart${g.fav ? '-filled' : ''}"></span></button></div></div>
+  $('gBody').innerHTML = `<div class="ovh" style="justify-content:space-between;margin-right:-10px"><button class="ib" id="gBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div style="display:flex;align-items:center;gap:2px"><button type="button" class="dirb" id="gEdit" style="font-size:13px;min-height:36px;padding:4px 14px"><span class="ti ti-pencil"></span> 編集</button>${g.img ? '<button class="ib" id="gShare" aria-label="画像にして送る"><span class="ti ti-share"></span></button>' : ''}<button class="ib favb${g.fav ? ' on' : ''}" id="gFav" aria-label="お気に入り" aria-pressed="${!!g.fav}"><span class="ti ti-heart${g.fav ? '-filled' : ''}"></span></button></div></div>
   <div class="gd">${paper(v, g, 'big')}</div>
   <div style="font-family:var(--tf);font-size:24px;line-height:1.25">${esc(s.n)}</div>
   <div style="font-size:13px;color:var(--mute);margin:2px 0 14px">${esc(placeLb(s))}</div>
   <dl class="kv">
-   <dt>参拝日</dt><dd>${dboth(v.d)}${v.t ? ' ' + esc(v.t) : ''}</dd>
+   <dt>参拝日</dt><dd>${dboth(v.d)}${v.t ? ' ' + esc(v.t) : ''}${koyoTags(v.d)}</dd>
    <dt>天気</dt><dd>${esc(v.w || 'なし')}</dd>
    <dt>御朱印帳</dt><dd>${esc(b.n)}・${pLb(g)}ページ${g.two ? '（見開き）' : ''}</dd>
    <dt>初穂料</dt><dd>¥${(+g.fee || 0).toLocaleString()}</dd>
@@ -1423,6 +1424,7 @@ function openG(id, keep) {
    ${g.m ? `<dt>メモ</dt><dd>${esc(g.m)}</dd>` : ''}
    ${v.m ? `<dt>参拝のメモ</dt><dd>${esc(v.m)}</dd>` : ''}
   </dl>
+  ${dayBtn(v)}
   ${(g.ex || []).length ? `<div style="font-size:13px;color:var(--mute);margin-top:14px">追加の写真 ${g.ex.length}枚</div><div class="exs">${g.ex.map(p => `<div><img data-pid="${esc(p.t)}" data-vf="${esc(p.f)}" alt="追加の写真"></div>`).join('')}</div>` : ''}
   <div class="g2" style="margin-top:16px"><button class="btn" id="gShrine"><span class="ti ti-building-community"></span> 寺社のページ</button><button class="btn" id="gBook"><span class="ti ti-book-2"></span> 御朱印帳で見る</button></div>
   <div class="nav2" style="margin-top:12px"><button class="btn" ${nb(-1)}><span class="ti ti-chevron-left"></span> 新しい御朱印</button><button class="btn" ${nb(1)}>古い御朱印 <span class="ti ti-chevron-right"></span></button></div>
@@ -1431,6 +1433,8 @@ function openG(id, keep) {
   fillPhotos($('gBody')); fillFull($('gBody'));
   $('gBack').onclick = () => { $('ovG').classList.remove('on'); curG = null; };
   $('gEdit').onclick = () => editG(id);
+  if ($('gShare')) $('gShare').onclick = () => openShare(id);
+  if ($('gDay')) $('gDay').onclick = () => openDay(v.d);
   $('gFav').onclick = async () => {
     g.fav = !g.fav; openG(id, true);
     try { const r = await call('setFav', id, g.fav); D = r.data; cache(); toast(g.fav ? 'お気に入りにしました' : 'お気に入りから外しました'); }
@@ -2100,7 +2104,7 @@ function cardHtml(g, gi) {
   ${cands}${shBox}
   <label style="display:block;font-size:12px;color:var(--mute);margin-top:10px" for="bd${gi}">参拝日</label>
   <div class="fm"><input type="date" id="bd${gi}" data-bd="${gi}" value="${g.d}" max="${today()}"${noShot || !g.d ? ' style="border-color:var(--acc)"' : ''}></div>
-  <div style="font-size:12px;color:var(--mute);margin-top:4px">${g.d ? wdate(g.d) : ''}${dNote}</div>
+  <div style="font-size:12px;color:var(--mute);margin-top:4px">${g.d ? wdate(g.d) : ''}${dNote}</div>${g.d ? koyoTags(g.d) : ''}
   ${noShot ? '<div class="note" style="margin-top:4px;color:var(--acc)"><span class="ti ti-alert-circle"></span> 写真に撮影日がないので、今日にしています。前に受けた御朱印なら、参拝日を直してください。</div>' : ''}
   ${sameVisit(g) ? `<div class="note" style="margin-top:6px;color:var(--acc)"><span class="ti ti-link"></span> この日の参拝はもう記録してあります（御朱印 ${(sameVisit(g).g || []).length}体）。保存すると、その参拝に追加します。別の日なら参拝日を直してください。</div>` : ''}
   ${shotBtn || todayBtn ? `<div class="bact">${todayBtn}${shotBtn}</div>` : ''}
@@ -2424,7 +2428,7 @@ function savePref(k, v) {
 function renderPrefsUI() {
   const P = D && D.prefs || {};
   const on = (id, attr, val) => $(id).querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset[attr] === String(val)); b.setAttribute('aria-pressed', b.dataset[attr] === String(val)); });
-  on('stDate', 'df', P.df === 's' ? 's' : 'w'); on('stDir', 'sd', bk.rtl ? 1 : 0); on('stSpread', 'ss', bk.spread ? 1 : 0);
+  on('stDate', 'df', P.df === 's' ? 's' : 'w'); on('stKy', 'ky', LS.get('pg.koyo') === '0' ? 0 : 1); on('stDir', 'sd', bk.rtl ? 1 : 0); on('stSpread', 'ss', bk.spread ? 1 : 0);
   $('stDateEx').textContent = '例：' + dboth(today());
   $('stFee').value = P.fee != null && P.fee !== '' ? P.fee : 500;
   const B = D ? D.books : [], cur = defBook();
@@ -2432,7 +2436,8 @@ function renderPrefsUI() {
   $('stBook').disabled = !B.length;
 }
 $('ovSet').addEventListener('click', e => {
-  const t = e.target.closest('[data-df],[data-sd],[data-ss]'); if (!t) return;
+  const t = e.target.closest('[data-df],[data-sd],[data-ss],[data-ky]'); if (!t) return;
+  if (t.dataset.ky) { LS.set('pg.koyo', t.dataset.ky); renderAll(); }
   if (t.dataset.df) { savePref('df', t.dataset.df); renderAll(); }
   if (t.dataset.sd) { bk.rtl = t.dataset.sd === '1'; bkPref('rtl', bk.rtl ? '1' : '0'); if (!$('openView').hidden) bookIdle(); }
   if (t.dataset.ss) { const s = t.dataset.ss === '1'; if (s !== bk.spread) { const a = first(bk.cur); bk.spread = s; bk.cur = s ? Math.floor(a / 2) : a; bkPref('spread', s ? '1' : '0'); if (!$('openView').hidden) bookIdle(); } }
@@ -2684,6 +2689,306 @@ async function start() {
   boot();
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+/* ---- 参拝日の暦（koyomi.js で計算。この端末で出さない設定は localStorage pg.koyo = '0'） ---- */
+const KY = d => window.KOYOMI && LS.get('pg.koyo') !== '0' ? KOYOMI.koyomi(d) : null;
+function koyoTags(d) {
+  const k = d && KY(d); if (!k) return '';
+  const t = [].concat(k.hol ? [[k.hol, 'h']] : [], k.ev.map(e => [e, 'h']), [[k.rk, k.rk === '大安' ? 'g' : '']], k.luck.map(e => [e, 'g']), [[k.ks, '']]);
+  return '<span class="kyo">' + t.map(x => '<span class="ky' + (x[1] ? ' ' + x[1] : '') + '">' + esc(x[0]) + '</span>').join('') + '</span>';
+}
+// 統計の「暦で見る」：その期間の参拝を六曜・吉日・行事で数える
+function kyoStat(vs) {
+  if (!window.KOYOMI || LS.get('pg.koyo') === '0' || !vs.length) { $('stKyo').innerHTML = ''; return; }
+  const c = { 大安: 0, 一粒万倍日: 0, 天赦日: 0, 初詣: 0, 祝日: 0 };
+  vs.forEach(v => { const k = KY(v.d); if (!k) return; if (k.rk === '大安') c.大安++; k.luck.forEach(l => c[l]++); if (k.ev.includes('初詣')) c.初詣++; if (k.hol) c.祝日++; });
+  // 初詣：今年（なければ去年）までさかのぼって、続けて行った年数
+  const ys = new Set((D ? D.visits : []).filter(v => { const k = KY(v.d); return k && k.ev.includes('初詣'); }).map(v => +v.d.slice(0, 4)));
+  let y = new Date().getFullYear(); if (!ys.has(y)) y--; let run = 0; while (ys.has(y)) { run++; y--; }
+  const R = [['大安の参拝', c.大安 + '回'], ['一粒万倍日の参拝', c.一粒万倍日 + '回'], ['天赦日の参拝', c.天赦日 + '回'], ['祝日の参拝', c.祝日 + '回'], ['初詣', c.初詣 + '回' + (run > 1 ? '（' + run + '年続けて）' : '')]];
+  $('stKyo').innerHTML = '<h2>暦で見る</h2>' + R.map(r => '<div class="kyr"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>').join('');
+}
+
+/* ---- 1日のめぐり ---- */
+// 同じ日の参拝を、時刻の順（時刻がなければ記録した順）に
+const dayVs = d => (D ? D.visits : []).map((v, i) => [v, i]).filter(x => x[0].d === d)
+  .sort((a, b) => { const ta = a[0].t || '99:99', tb = b[0].t || '99:99'; return ta < tb ? -1 : ta > tb ? 1 : a[1] - b[1]; }).map(x => x[0]);
+const dayKm = vs => { let m = 0, p = null; vs.forEach(v => { const s = shById(v.s); if (s && s.lat != null) { if (p) m += meters(p, s); p = s; } }); return m / 1000; };
+const kmLb = k => k < 0.05 ? '0km' : k < 10 ? k.toFixed(1) + 'km' : Math.round(k) + 'km';
+const wdayOf = d => { const [y, m, dd] = d.split('-').map(Number); return '日月火水木金土'[new Date(y, m - 1, dd).getDay()]; };
+// 上の画面へ出す（同じ重なりの中で、あとに置いたものが上になる）
+const front = id => { const e = $(id); e.parentNode.appendChild(e); };
+// 位置の点を、縦横の比を保って W×H に収める
+function projPts(pts, W, H, pad) {
+  const la = pts.map(x => x.lat), lo = pts.map(x => x.lon), k = Math.cos((Math.min(...la) + Math.max(...la)) / 2 * Math.PI / 180);
+  const x0 = Math.min(...lo) * k, x1 = Math.max(...lo) * k, y0 = Math.min(...la), y1 = Math.max(...la);
+  const s = Math.min((W - pad * 2) / Math.max(1e-6, x1 - x0), (H - pad * 2) / Math.max(1e-6, y1 - y0));
+  const ox = (W - (x1 - x0) * s) / 2, oy = (H - (y1 - y0) * s) / 2;
+  return x => [ox + (x.lon * k - x0) * s, H - (oy + (x.lat - y0) * s)];
+}
+// 番号つきのピンの地図（Leaflet が読めないときは位置関係の図）
+let NUMM = {};
+async function numMap(el, pts, line) {
+  if (NUMM[el.id]) { NUMM[el.id].remove(); delete NUMM[el.id]; }
+  if (!pts.length) { el.hidden = true; return; }
+  el.hidden = false;
+  const acc = getComputedStyle(document.body).getPropertyValue('--acc').trim() || '#c9a452';
+  try { await leaflet(); } catch (e) {
+    const W = 320, H = 200, P = projPts(pts, W, H, 22), q = pts.map(P);
+    el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="めぐった順の位置">' + (line && q.length > 1 ? '<polyline points="' + q.map(v => v.map(n => n.toFixed(1)).join(',')).join(' ') + '" fill="none" stroke="' + acc + '" stroke-width="2" stroke-dasharray="5 4"/>' : '')
+      + pts.map((p, i) => p.me ? '<circle cx="' + q[i][0] + '" cy="' + q[i][1] + '" r="6" fill="#3b82f6" stroke="#fff" stroke-width="2"/>' : '<g><circle cx="' + q[i][0] + '" cy="' + q[i][1] + '" r="10" fill="#c0463a"/><text x="' + q[i][0] + '" y="' + (q[i][1] + 4) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">' + p.no + '</text></g>').join('') + '</svg>';
+    return;
+  }
+  if (!el.isConnected) return;
+  el.innerHTML = '';
+  const m = L.map(el, { zoomControl: false, scrollWheelZoom: false });
+  NUMM[el.id] = m;
+  osmTiles().addTo(m);
+  const ll = pts.map(p => [p.lat, p.lon]);
+  if (line && ll.length > 1) { L.polyline(ll, { color: '#fff', weight: 7, opacity: .85, interactive: false }).addTo(m); L.polyline(ll, { color: '#c0463a', weight: 3.5, dashArray: '8 6', interactive: false }).addTo(m); }
+  pts.forEach(p => L.marker([p.lat, p.lon], { interactive: false, icon: L.divIcon({ className: 'npin' + (p.me ? ' me' : ''), html: '<span>' + (p.me ? '' : p.no) + '</span>', iconSize: p.me ? [18, 18] : [24, 24] }) }).addTo(m));
+  if (ll.length === 1) m.setView(ll[0], 15); else m.fitBounds(ll, { padding: [30, 30], maxZoom: 16 });
+}
+function dayBtn(v) {
+  const vs = dayVs(v.d); if (vs.length < 2) return '';
+  const gN = vs.reduce((a, x) => a + (x.g || []).length, 0);
+  return '<button type="button" class="dayb" id="gDay"><span class="ti ti-route"></span><span><b>この日のめぐり</b><small>' + vs.length + '社・御朱印 ' + gN + '体</small></span><span class="ti ti-chevron-right"></span></button>';
+}
+function openDay(d) {
+  const vs = dayVs(d); if (!vs.length) return;
+  const gN = vs.reduce((a, v) => a + (v.g || []).length, 0), km = dayKm(vs), w = (vs.find(v => v.w) || {}).w;
+  const [, m, dd] = d.split('-').map(Number);
+  const pts = []; vs.forEach((v, i) => { const s = shById(v.s); if (s && s.lat != null) pts.push({ lat: s.lat, lon: s.lon, no: i + 1 }); });
+  $('dayBody').innerHTML = '<div class="ovh" style="justify-content:space-between;margin-right:-10px"><button class="ib" id="dayBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><button type="button" class="dirb" id="dayImg" style="font-size:13px;min-height:36px;padding:4px 14px"><span class="ti ti-share"></span> 画像にして送る</button></div>'
+    + '<div style="font-family:var(--tf);font-size:24px;line-height:1.25">' + m + '月' + dd + '日のめぐり</div>'
+    + '<div style="font-size:13px;color:var(--mute);margin-top:2px">' + wdate(d) + '（' + wdayOf(d) + '）' + (w ? '・' + esc(w) : '') + '</div>' + koyoTags(d)
+    + '<div class="daymap" id="dayMap"></div>'
+    + '<div class="figs">' + [[vs.length, '寺社'], [gN, '御朱印'], [pts.length > 1 ? '約' + kmLb(km) : '―', '移動']].map(f => '<div class="fig3"><b>' + f[0] + '</b><span>' + f[1] + '</span></div>').join('') + '</div>'
+    + '<div style="margin-top:6px">' + vs.map((v, i) => { const s = shById(v.s) || { n: '' }, g = (v.g || [])[0]; return '<div class="row" data-dv="' + i + '" role="button" tabindex="0"><span class="dnum">' + (i + 1) + '</span><div class="tx"><div class="t1">' + esc(s.n) + (v.t ? ' <small style="font-size:12px;color:var(--mute)">' + esc(v.t) + '</small>' : '') + '</div><div class="t2">' + ((v.g || []).length ? '御朱印 ' + v.g.length + '体' : '参拝だけ') + (s.p ? '・' + esc(s.p) : '') + '</div></div>' + (g && g.img ? '<div class="dth"><img data-pid="' + esc(g.img.t) + '" alt=""></div>' : '') + '</div>'; }).join('') + '</div>'
+    + '<p class="note">移動は、寺社のあいだのまっすぐの距離を足したおよその長さです。時刻のない参拝は、記録した順に並べています。</p>';
+  front('ovDay'); $('ovDay').classList.add('on'); $('ovDay').scrollTop = 0;
+  fillPhotos($('dayBody'));
+  numMap($('dayMap'), pts, true);
+  $('dayBack').onclick = () => $('ovDay').classList.remove('on');
+  $('dayImg').onclick = () => dayImage(d).catch(e => toast(msgOf(e)));
+  $('dayBody').querySelectorAll('[data-dv]').forEach(r => r.onclick = () => { const v = vs[+r.dataset.dv], g = (v.g || [])[0]; if (g) { front('ovG'); openG(g.id); } else { front('ovShrine'); openShrine(v.s); } });
+}
+const imgOf = src => new Promise(ok => { if (!src) return ok(null); const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
+const colorsNow = () => { const cs = getComputedStyle(document.body), cv = k => cs.getPropertyValue(k).trim(); return { bg: cv('--page') || cv('--bg') || '#141a2e', ink: cv('--ink') || '#eee', mute: cv('--mute') || '#999', acc: cv('--acc') || '#d8b25a', surf: cv('--surf') || '#222', paper: cv('--paper') || '#f1ebdc', sumi: cv('--sumi') || '#222' }; };
+const TFONT = '"Shippori Mincho","Yu Mincho","Hiragino Mincho ProN",serif', SFONT = '-apple-system,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif';
+const fitText = (x, t, w) => { t = String(t); if (x.measureText(t).width <= w) return t; while (t.length > 1 && x.measureText(t + '…').width > w) t = t.slice(0, -1); return t + '…'; };
+// めぐりの画像（1080×1350）
+async function dayImage(d) {
+  const b = $('dayImg'); b.disabled = true;
+  try {
+    const vs = dayVs(d), C = colorsNow(), [, m, dd] = d.split('-').map(Number);
+    try { await document.fonts.load('48px "Shippori Mincho"'); } catch (e) { }
+    await fillPhotos($('dayBody'));
+    const Wd = 1080, H = 1350, c = document.createElement('canvas'); c.width = Wd; c.height = H;
+    const x = c.getContext('2d'), rr = (X, Y, w, h, r) => { x.beginPath(); x.roundRect ? x.roundRect(X, Y, w, h, r) : x.rect(X, Y, w, h); };
+    x.fillStyle = C.bg; x.fillRect(0, 0, Wd, H); x.textBaseline = 'top';
+    x.fillStyle = C.acc; x.font = '500 64px ' + TFONT; x.fillText(m + '月' + dd + '日のめぐり', 70, 70);
+    const w = (vs.find(v => v.w) || {}).w, k = KY(d);
+    x.fillStyle = C.mute; x.font = '28px ' + SFONT; x.fillText(fitText(x, wdate(d) + '（' + wdayOf(d) + '）' + (w ? '・' + w : '') + (k && (k.hol || k.ev[0]) ? '・' + (k.hol || k.ev[0]) : ''), Wd - 140), 72, 152);
+    // 位置の図
+    const pts = []; vs.forEach((v, i) => { const s = shById(v.s); if (s && s.lat != null) pts.push({ lat: s.lat, lon: s.lon, no: i + 1 }); });
+    let y = 215;
+    if (pts.length > 1) {
+      x.fillStyle = C.surf; rr(70, y, Wd - 140, 380, 22); x.fill();
+      const P = projPts(pts, Wd - 140, 380, 50), q = pts.map(p => { const v = P(p); return [v[0] + 70, v[1] + y]; });
+      x.strokeStyle = C.acc; x.lineWidth = 5; x.setLineDash([14, 12]); x.beginPath(); q.forEach((v, i) => i ? x.lineTo(v[0], v[1]) : x.moveTo(v[0], v[1])); x.stroke(); x.setLineDash([]);
+      q.forEach((v, i) => { x.fillStyle = '#c0463a'; x.beginPath(); x.arc(v[0], v[1], 26, 0, Math.PI * 2); x.fill(); x.fillStyle = '#fff'; x.font = '700 28px ' + SFONT; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(pts[i].no), v[0], v[1] + 1); x.textAlign = 'left'; x.textBaseline = 'top'; });
+      y += 410;
+    }
+    // 数字
+    const gN = vs.reduce((a, v) => a + (v.g || []).length, 0), F = [[vs.length, '寺社'], [gN, '御朱印'], [pts.length > 1 ? '約' + kmLb(dayKm(vs)) : '―', '移動']], fw = (Wd - 140 - 2 * 20) / 3;
+    F.forEach((f, i) => { const X = 70 + i * (fw + 20); x.fillStyle = C.surf; rr(X, y, fw, 120, 18); x.fill(); x.fillStyle = C.acc; x.font = '500 50px ' + SFONT; x.textAlign = 'center'; x.fillText(String(f[0]), X + fw / 2, y + 16); x.fillStyle = C.mute; x.font = '26px ' + SFONT; x.fillText(f[1], X + fw / 2, y + 78); x.textAlign = 'left'; });
+    y += 150;
+    // 寺社の一覧（入るだけ）
+    const ims = await Promise.all(vs.map(v => { const g = (v.g || [])[0]; return imgOf(g && g.img ? MEM[g.img.t] : null); }));
+    for (let i = 0; i < vs.length; i++) {
+      if (y + 96 > H - 100) { x.fillStyle = C.mute; x.font = '26px ' + SFONT; x.fillText('ほか ' + (vs.length - i) + '社', 130, y + 10); break; }
+      const v = vs[i], s = shById(v.s) || { n: '' };
+      x.fillStyle = '#c0463a'; x.beginPath(); x.arc(96, y + 40, 24, 0, Math.PI * 2); x.fill(); x.fillStyle = '#fff'; x.font = '700 26px ' + SFONT; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(i + 1), 96, y + 41); x.textAlign = 'left'; x.textBaseline = 'top';
+      x.fillStyle = C.ink; x.font = '38px ' + TFONT; x.fillText(fitText(x, s.n, Wd - 340), 140, y + 6);
+      x.fillStyle = C.mute; x.font = '24px ' + SFONT; x.fillText([v.t, (v.g || []).length ? '御朱印 ' + v.g.length + '体' : '参拝だけ'].filter(Boolean).join('・'), 140, y + 54);
+      const im = ims[i]; if (im) { const pw = 62, ph = 84, X = Wd - 70 - pw; x.save(); rr(X, y - 2, pw, ph, 6); x.clip(); const sc = Math.max(pw / im.width, ph / im.height); x.drawImage(im, X + (pw - im.width * sc) / 2, y - 2 + (ph - im.height * sc) / 2, im.width * sc, im.height * sc); x.restore(); }
+      y += 100;
+    }
+    x.fillStyle = C.acc; x.font = '28px ' + TFONT; x.textAlign = 'right'; x.fillText('Peregrina', Wd - 70, H - 70); x.textAlign = 'left';
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.9));
+    await saveFile(blob, 'peregrina-' + d + '.jpg');
+  } finally { b.disabled = false; }
+}
+// めぐった日（2社以上の日）
+const tourDays = () => { const by = {}; (D ? D.visits : []).forEach(v => { (by[v.d] = by[v.d] || []).push(v); }); return Object.keys(by).filter(d => by[d].length > 1).sort().reverse(); };
+function dayCard(d) {
+  const vs = dayVs(d), gN = vs.reduce((a, v) => a + (v.g || []).length, 0), [, m, dd] = d.split('-').map(Number), k = KY(d);
+  const th = []; vs.forEach(v => (v.g || []).forEach(g => { if (g.img && th.length < 8) th.push(g.img.t); }));
+  return '<button type="button" class="dcard" data-day="' + esc(d) + '"><span class="dh"><b>' + d.slice(0, 4) + '年' + m + '月' + dd + '日（' + wdayOf(d) + (k && k.hol ? '・祝' : '') + '）</b><small>' + vs.length + '社・' + gN + '体</small></span><span class="dr" style="display:block">' + vs.map(v => esc((shById(v.s) || { n: '' }).n)).join(' → ') + '</span>' + (th.length ? '<span class="dts">' + th.map(t => '<span class="dth"><img data-pid="' + esc(t) + '" alt=""></span>').join('') + '</span>' : '') + '</button>';
+}
+function daysStat(yk) {
+  const L = tourDays().filter(d => yk === 'all' || d.startsWith(yk));
+  $('stDays').innerHTML = L.length ? '<h2>めぐった日 <small>' + L.length + '日' + (L.length > 3 ? '・<button type="button" class="lnk" id="daysAll" style="padding:0">すべて</button>' : '') + '</small></h2>' + L.slice(0, 3).map(dayCard).join('') : '';
+  fillPhotos($('stDays'));
+}
+let DYF = '';
+function openDays() {
+  const all = tourDays(), ys = [...new Set(all.map(d => d.slice(0, 4)))];
+  if (DYF && !ys.includes(DYF)) DYF = '';
+  const L = all.filter(d => !DYF || d.startsWith(DYF));
+  $('daysBody').innerHTML = '<div class="ovh"><button class="ib" id="daysBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">めぐった日</div></div>'
+    + '<p class="note" style="margin-top:0">同じ日に2社以上めぐった日を、新しい順に並べています。</p>'
+    + (ys.length > 1 ? '<div class="chips">' + [['', 'すべて']].concat(ys.map(y => [y, y + '年'])).map(c => '<button type="button" class="chip' + (c[0] === DYF ? ' on' : '') + '" data-dyf="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' : '')
+    + (L.length ? L.map(dayCard).join('') : '<p class="note">まだありません。</p>');
+  $('ovDays').classList.add('on');
+  fillPhotos($('daysBody'));
+  $('daysBack').onclick = () => $('ovDays').classList.remove('on');
+}
+$('daysBody').addEventListener('click', e => { const f = e.target.closest('[data-dyf]'); if (f) { DYF = f.dataset.dyf; openDays(); return; } const c = e.target.closest('[data-day]'); if (c) openDay(c.dataset.day); });
+$('stDays').addEventListener('click', e => { if (e.target.closest('#daysAll')) { front('ovDays'); openDays(); return; } const c = e.target.closest('[data-day]'); if (c) openDay(c.dataset.day); });
+
+/* ---- 御朱印を画像にして送る ---- */
+const SHO = { f: LS.get('pg.shf') === 'sq' ? 'sq' : 'v', n: true, d: true, m: false };
+let shareCv = null;
+async function goshuinCanvas(gid) {
+  const o = findG(gid); if (!o) return null;
+  const { v, g } = o, s = shById(v.s) || { n: '' }, C = colorsNow();
+  try { await document.fonts.load('48px "Shippori Mincho"'); } catch (e) { }
+  const im = await imgOf(await fullPhoto(g.img.f).catch(() => null) || MEM[g.img.t]);
+  const sq = SHO.f === 'sq', Wd = 1080, H = sq ? 1080 : 1350, c = document.createElement('canvas'); c.width = Wd; c.height = H;
+  const x = c.getContext('2d'); x.textBaseline = 'top';
+  const memo = SHO.m ? (g.m || v.m || '') : '', dl = SHO.d ? [wdate(v.d), v.w].filter(Boolean).join('・') : '';
+  const draw = (X, Y, w, h) => { if (!im) return; const sc = Math.min(w / im.width, h / im.height), iw = im.width * sc, ih = im.height * sc, ix = X + (w - iw) / 2, iy = Y + (h - ih) / 2; x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 24; x.shadowOffsetY = 6; x.fillStyle = '#fff'; x.fillRect(ix, iy, iw, ih); x.restore(); x.drawImage(im, ix, iy, iw, ih); };
+  const wrap = (t, w, max) => { const out = []; let l = ''; for (const ch of String(t)) { if (x.measureText(l + ch).width > w) { out.push(l); l = ch; if (out.length === max) break; } else l += ch; } if (out.length < max && l) out.push(l); if (out.length === max && out.join('').length < String(t).length) out[max - 1] = fitText(x, out[max - 1] + '…', w); return out; };
+  if (!sq) {
+    x.fillStyle = C.bg; x.fillRect(0, 0, Wd, H);
+    const tH = (SHO.n ? 90 : 0) + (dl ? 50 : 0) + (memo ? 110 : 0);
+    draw(80, 80, Wd - 160, H - 160 - tH - (tH ? 40 : 0) - 40);
+    let y = H - 120 - tH;
+    if (SHO.n) { x.fillStyle = C.acc; x.font = '500 60px ' + TFONT; x.fillText(fitText(x, s.n, Wd - 160), 80, y); y += 90; }
+    if (dl) { x.fillStyle = C.mute; x.font = '30px ' + SFONT; x.fillText(fitText(x, dl, Wd - 160), 82, y); y += 50; }
+    if (memo) { x.fillStyle = C.ink; x.font = '30px ' + SFONT; wrap(memo, Wd - 160, 2).forEach((l, i) => x.fillText(l, 82, y + 8 + i * 44)); }
+    x.fillStyle = C.acc; x.font = '26px ' + TFONT; x.textAlign = 'right'; x.fillText('Peregrina', Wd - 70, H - 64); x.textAlign = 'left';
+  } else {
+    x.fillStyle = '#F3EEE2'; x.fillRect(0, 0, Wd, H);
+    const wide = im && im.width > im.height * 1.15, ink = '#1E1B18', sub = '#7A6E62';
+    if (wide) {
+      const tH = (SHO.n ? 80 : 0) + (dl ? 46 : 0) + (memo ? 46 : 0);
+      draw(80, 80, Wd - 160, H - 200 - tH);
+      let y = H - 90 - tH;
+      if (SHO.n) { x.fillStyle = ink; x.font = '500 56px ' + TFONT; x.fillText(fitText(x, s.n, Wd - 160), 80, y); y += 80; }
+      if (dl) { x.fillStyle = sub; x.font = '28px ' + SFONT; x.fillText(fitText(x, dl, Wd - 160), 82, y); y += 46; }
+      if (memo) { x.fillStyle = ink; x.font = '28px ' + SFONT; x.fillText(fitText(x, memo, Wd - 160), 82, y); }
+    } else {
+      const cols = (SHO.n ? 1 : 0) + (SHO.d ? 1 : 0), tw = cols * 80 + (cols ? 30 : 0);
+      draw(90, 90, Wd - 180 - tw, H - 180 - (memo ? 70 : 0));
+      const vt = (t, X, Y, size, font, col, maxH) => { x.fillStyle = col; x.font = size + 'px ' + font; x.textAlign = 'center'; let yy = Y; for (const ch of String(t)) { if (yy + size > Y + maxH) break; const r = /[ー－―〜～]/.test(ch); if (r) { x.save(); x.translate(X, yy + size / 2); x.rotate(Math.PI / 2); x.fillText(ch, 0, -size / 2); x.restore(); } else x.fillText(ch, X, yy); yy += size * 1.08; } x.textAlign = 'left'; };
+      let X = Wd - 90 - 40;
+      if (SHO.n) { vt(shortName(s.n) || s.n, X, 100, 64, TFONT, ink, H - 200); X -= 90; }
+      if (SHO.d) vt(kdate(v.d), X, 104, 30, TFONT, sub, H - 200);
+      if (memo) { x.fillStyle = ink; x.font = '28px ' + SFONT; x.fillText(fitText(x, memo, Wd - 180), 90, H - 120); }
+    }
+    x.fillStyle = '#9C8E7A'; x.font = '24px ' + TFONT; x.textAlign = 'right'; x.fillText('Peregrina', Wd - 60, H - 52); x.textAlign = 'left';
+  }
+  return c;
+}
+async function openShare(gid) {
+  const o = findG(gid); if (!o || !o.g.img) return;
+  const hasMemo = !!(o.g.m || o.v.m);
+  $('shareBody').innerHTML = '<div class="ovh"><button class="ib" id="shBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">画像にして送る</div></div>'
+    + '<div class="seg" id="shF"><button type="button" data-shf="v">縦長</button><button type="button" data-shf="sq">正方形</button></div>'
+    + '<div class="shpv"><span class="note" id="shWait">画像を作っています…</span><img id="shImg" alt="送る画像の見本" hidden></div>'
+    + '<div class="shopt"><label><input type="checkbox" data-sho="n"' + (SHO.n ? ' checked' : '') + '> 寺社名</label><label><input type="checkbox" data-sho="d"' + (SHO.d ? ' checked' : '') + '> 参拝日・天気</label>' + (hasMemo ? '<label><input type="checkbox" data-sho="m"' + (SHO.m ? ' checked' : '') + '> メモ</label>' : '') + '</div>'
+    + '<button type="button" class="btn pri" id="shGo" style="width:100%;margin-top:10px"><span class="ti ti-share"></span> 保存・送る</button>'
+    + '<p class="note">画像はこの端末の中で作ります。写真に保存したり、LINE などで送ったりできます（どこかに投稿はしません）。</p>';
+  front('ovShare'); $('ovShare').classList.add('on'); $('ovShare').scrollTop = 0;
+  const seg = () => $('shF').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.shf === SHO.f); b.setAttribute('aria-pressed', b.dataset.shf === SHO.f); });
+  let n = 0;
+  const redraw = async () => { const my = ++n; $('shGo').disabled = true; const c = await goshuinCanvas(gid); if (my !== n || !c) return; shareCv = c; $('shImg').src = c.toDataURL('image/jpeg', 0.8); $('shImg').hidden = false; $('shWait').hidden = true; $('shGo').disabled = false; };
+  seg(); redraw();
+  $('shBack').onclick = () => $('ovShare').classList.remove('on');
+  $('shF').onclick = e => { const b = e.target.closest('[data-shf]'); if (b && b.dataset.shf !== SHO.f) { SHO.f = b.dataset.shf; LS.set('pg.shf', SHO.f); seg(); redraw(); } };
+  $('shareBody').querySelectorAll('[data-sho]').forEach(i => i.onchange = () => { SHO[i.dataset.sho] = i.checked; redraw(); });
+  $('shGo').onclick = async () => {
+    if (!shareCv) return;
+    const blob = await new Promise(ok => shareCv.toBlob(ok, 'image/jpeg', 0.92));
+    await saveFile(blob, 'peregrina-' + (shortName((shById(o.v.s) || {}).n) || 'goshuin') + '-' + o.v.d + '.jpg');
+  };
+}
+
+/* ---- 行きたい寺社を回る順番（地図アプリに経由地つきで渡す） ---- */
+const RT = { src: 'wish', sel: new Set(), items: {}, step: 'pick', order: [], mode: 'walking' };
+function routeItems() {
+  const out = [];
+  if (RT.src === 'wish') SH().filter(s => s.wish && s.lat != null).forEach(s => out.push({ key: 's:' + s.id, n: s.n, sub: placeLb(s), lat: s.lat, lon: s.lon }));
+  else rjOn().forEach(r => { const p = rjProg(r); if (p.done === p.total) return; p.rows.forEach((st, i) => { if (st.lat == null || p.doneNos.includes(st.no)) return; out.push({ key: 'r:' + r.id + ':' + i, n: st.sh ? st.sh.n : st.n, sub: r.n + ' ' + noLb(r, st.no), lat: st.lat, lon: st.lon }); }); });
+  if (here) out.sort((a, b) => meters(here, a) - meters(here, b));
+  out.forEach(x => RT.items[x.key] = x);
+  return out;
+}
+// 近い所から順にたどり、2-opt で交差をほどく（出発点があればそこから。なければ一番短くなる所から）
+function routeOrder(P, start) {
+  const dist = (a, b) => meters(a, b);
+  const len = o => { let s = start ? dist(start, o[0]) : 0; for (let i = 1; i < o.length; i++) s += dist(o[i - 1], o[i]); return s; };
+  const nn = (first, rest) => { const o = first ? [first] : [], left = rest.slice(); let cur = first || start; while (left.length) { let bi = 0; left.forEach((p, i) => { if (dist(cur, p) < dist(cur, left[bi])) bi = i; }); cur = left.splice(bi, 1)[0]; o.push(cur); } return o; };
+  let best = null;
+  if (start) best = nn(null, P); else P.forEach(f => { const o = nn(f, P.filter(p => p !== f)); if (!best || len(o) < len(best)) best = o; });
+  let imp = true, guard = 0;
+  while (imp && guard++ < 50) { imp = false; for (let i = start ? 0 : 1; i < best.length - 1; i++) for (let j = i + 1; j < best.length; j++) { const o = best.slice(0, i).concat(best.slice(i, j + 1).reverse(), best.slice(j + 1)); if (len(o) + 1 < len(best)) { best = o; imp = true; } } }
+  return best;
+}
+const ll = p => p.lat.toFixed(6) + ',' + p.lon.toFixed(6);
+function gmapUrl(pts) {
+  const o = pts[0], dst = pts[pts.length - 1], w = pts.slice(1, -1);
+  return 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(ll(o)) + '&destination=' + encodeURIComponent(ll(dst)) + (w.length ? '&waypoints=' + encodeURIComponent(w.map(ll).join('|')) : '') + '&travelmode=' + RT.mode;
+}
+function openRoute() {
+  RT.step = 'pick'; RT.sel = new Set(); front('ovRoute'); $('ovRoute').classList.add('on'); renderRoute();
+}
+function renderRoute() {
+  const B = $('routeBody'), back = '<div class="ovh"><button class="ib" id="rtBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">' + (RT.step === 'pick' ? '回る寺社を選ぶ' : '回る順番') + '</div></div>';
+  const need = here ? 1 : 2;
+  if (RT.step === 'pick') {
+    const hasRj = rjOn().some(r => { const p = rjProg(r); return p.done < p.total; });
+    if (!hasRj) RT.src = 'wish';
+    const L = routeItems();
+    [...RT.sel].forEach(k => { if (!RT.items[k]) RT.sel.delete(k); });
+    B.innerHTML = back + (hasRj ? '<div class="seg" id="rtSrc"><button type="button" data-rs2="wish"' + (RT.src === 'wish' ? ' class="on"' : '') + '>行きたい寺社</button><button type="button" data-rs2="rj"' + (RT.src === 'rj' ? ' class="on"' : '') + '>霊場のまだの所</button></div>' : '')
+      + (here ? '<p class="note" style="margin-top:0">現在地から近い順です。現在地から出発します。</p>' : '<p class="note" style="margin-top:0">現在地を使うと、近い順に並び、現在地から出発する順番になります。<button type="button" class="lnk" id="rtHere" style="padding:0">現在地を使う</button></p>')
+      + (L.length ? L.map(x => '<label class="rtck"><input type="checkbox" data-rk="' + esc(x.key) + '"' + (RT.sel.has(x.key) ? ' checked' : '') + '><span><b>' + esc(x.n) + '</b><small>' + esc(x.sub || '') + (here ? '・' + kmLb(meters(here, x) / 1000) : '') + '</small></span></label>').join('')
+        : '<p class="note">' + (RT.src === 'wish' ? '場所のわかる行きたい寺社がまだありません。地図で寺社を探して、行きたい寺社に追加できます。' : '場所のわかる、まだの札所がありません。') + '</p>')
+      + '<div class="rtbar"><button type="button" class="btn pri" id="rtGo" style="width:100%"' + (RT.sel.size < need ? ' disabled' : '') + '>' + (RT.sel.size ? RT.sel.size + 'か所の順番を決める' : (need === 1 ? '1か所以上' : '2か所以上') + '選んでください') + '</button></div>';
+    $('rtBack').onclick = () => $('ovRoute').classList.remove('on');
+    if ($('rtSrc')) $('rtSrc').onclick = e => { const b = e.target.closest('[data-rs2]'); if (b && b.dataset.rs2 !== RT.src) { RT.src = b.dataset.rs2; RT.sel = new Set(); renderRoute(); } };
+    if ($('rtHere')) $('rtHere').onclick = () => { if (!navigator.geolocation) { toast('この端末では現在地がわかりません'); return; } toast('現在地を調べています…'); navigator.geolocation.getCurrentPosition(p => { here = { lat: p.coords.latitude, lon: p.coords.longitude }; renderRoute(); }, () => toast('現在地がわかりませんでした（位置情報の許可を確かめてください）'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }); };
+    B.querySelectorAll('[data-rk]').forEach(i => i.onchange = () => { if (i.checked) RT.sel.add(i.dataset.rk); else RT.sel.delete(i.dataset.rk); const g = $('rtGo'); g.disabled = RT.sel.size < need; g.textContent = RT.sel.size ? RT.sel.size + 'か所の順番を決める' : (need === 1 ? '1か所以上' : '2か所以上') + '選んでください'; });
+    $('rtGo').onclick = () => { const P = [...RT.sel].map(k => RT.items[k]).filter(Boolean); if (P.length < need) return; RT.order = routeOrder(P, here); RT.step = 'order'; renderRoute(); };
+    return;
+  }
+  const S = RT.order, P = (here ? [Object.assign({ me: true }, here)] : []).concat(S);
+  let tot = 0; for (let i = 1; i < P.length; i++) tot += meters(P[i - 1], P[i]);
+  const legs = S.map((p, i) => { const prev = i ? S[i - 1] : here; return prev ? meters(prev, p) / 1000 : null; });
+  const chunks = []; if (RT.mode !== 'transit') for (let i = 0; i < P.length - 1; i += 10) chunks.push(P.slice(i, i + 11));
+  B.innerHTML = back + '<div class="daymap" id="rtMap"></div>'
+    + '<div class="seg" id="rtMode">' + [['walking', '歩き'], ['transit', '電車'], ['driving', '車']].map(m => '<button type="button" data-rm="' + m[0] + '"' + (RT.mode === m[0] ? ' class="on"' : '') + '>' + m[1] + '</button>').join('') + '</div>'
+    + (here ? '<div class="rtrow"><span class="dnum" style="background:#3b82f6"></span><div class="tx"><div class="t1">現在地</div></div></div>' : '')
+    + S.map((p, i) => '<div class="rtrow"><span class="dnum">' + (i + 1) + '</span><div class="tx"><div class="t1">' + esc(p.n) + '</div><div class="t2">' + (legs[i] != null ? 'ひとつ前から ' + kmLb(legs[i]) : '出発') + (p.sub ? '・' + esc(p.sub) : '') + '</div></div>'
+      + (RT.mode === 'transit' && (i || here) ? '<button type="button" class="dirb" data-leg="' + i + '" style="font-size:12px;min-height:32px;padding:2px 10px">経路</button>' : '')
+      + '<button type="button" class="ib" data-mv="' + i + ':-1" aria-label="ひとつ前へ"' + (i ? '' : ' disabled') + '><span class="ti ti-arrow-up"></span></button><button type="button" class="ib" data-mv="' + i + ':1" aria-label="ひとつ後へ"' + (i < S.length - 1 ? '' : ' disabled') + '><span class="ti ti-arrow-down"></span></button></div>').join('')
+    + '<p class="note">合計 約' + kmLb(tot / 1000) + '（寺社のあいだのまっすぐの距離）。矢印で順番を入れ替えられます。</p>'
+    + (RT.mode === 'transit' ? '<p class="note">電車のときは、地図アプリが経由地を使えないので、「経路」で1区間ずつ開きます。</p>'
+      : chunks.map((c, i) => '<a class="btn pri" style="display:block;width:100%;margin-top:8px;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="' + esc(gmapUrl(c)) + '"><span class="ti ti-map-2"></span> Google マップで開く' + (chunks.length > 1 ? '（' + (here ? Math.max(1, i * 10) : i * 10 + 1) + '〜' + Math.min(S.length, here ? i * 10 + 10 : i * 10 + 11) + 'か所目）' : '') + '</a>').join('')
+        + '<p class="note">Google マップのアプリが入っていないと、経由地は3か所までになることがあります。</p>')
+    + '<button type="button" class="btn" id="rtRe" style="width:100%;margin-top:8px">選び直す</button>';
+  numMap($('rtMap'), P.map(p => p.me ? p : Object.assign({}, p, { no: S.indexOf(p) + 1 })), true);
+  $('rtBack').onclick = () => { RT.step = 'pick'; renderRoute(); };
+  $('rtRe').onclick = () => { RT.step = 'pick'; renderRoute(); };
+  $('rtMode').onclick = e => { const b = e.target.closest('[data-rm]'); if (b && b.dataset.rm !== RT.mode) { RT.mode = b.dataset.rm; renderRoute(); } };
+  B.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const [i, d] = b.dataset.mv.split(':').map(Number), j = i + d; [S[i], S[j]] = [S[j], S[i]]; renderRoute(); });
+  B.querySelectorAll('[data-leg]').forEach(b => b.onclick = () => { const i = +b.dataset.leg; window.open(gmapUrl([i ? S[i - 1] : here, S[i]]), '_blank', 'noopener'); });
+}
+$('routeBtn').onclick = () => openRoute();
+
 start();
 }
 // iPhone：キーボードを閉じたあと画面がずれたままになることがあるので、入力が終わったら位置を整える
