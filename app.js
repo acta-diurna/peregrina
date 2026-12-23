@@ -747,7 +747,7 @@ function drawPins() {
   LP.clearLayers();
   const f = mapSel(), z = LM.getZoom(), list = shownShrines().filter(s => s.lat != null);
   list.forEach(s => {
-    const col = vMatch(s, f).length ? SHU : s.wish ? KIN : HAI, lb = z >= 12 ? `<span class="pl">${esc(shortName(s.n))}</span>` : '';
+    const col = vMatch(s, f).length ? SHU : s.wish ? KIN : HAI, lb = z >= 12 ? `<span class="pl">${esc(fullNm(s.n))}</span>` : '';
     L.marker([s.lat, s.lon], { title: s.n, alt: s.n, riseOnHover: true, icon: L.divIcon({ className: 'pin', html: pinSvg(s.k, col, false, 26) + lb, iconSize: [26, 26], iconAnchor: [13, 13] }) }).on('click', () => openShrine(s.id)).addTo(LP);
   });
   if (!mapFit && list.length) { mapFit = true; LM.fitBounds(L.latLngBounds(list.map(s => [s.lat, s.lon])).pad(0.25), { maxZoom: 13 }); }
@@ -772,7 +772,7 @@ async function loadNear() {
     const p = ft.properties || {}; if (!p.name) return;
     const osm = String(p.osm_type || '').charAt(0) + p.osm_id, k = kindGuess(p.name), [lon, lat] = ft.geometry.coordinates;
     if (SH().some(s => s.osm === osm) || (f.fk && k !== f.fk)) return;
-    L.marker([lat, lon], { title: p.name, alt: p.name, icon: L.divIcon({ className: 'pin', html: pinSvg(k, '', true, 22) + `<span class="pl" style="left:22px;top:3px;color:#555">${esc(shortName(p.name))}</span>`, iconSize: [22, 22], iconAnchor: [11, 11] }) })
+    L.marker([lat, lon], { title: p.name, alt: p.name, icon: L.divIcon({ className: 'pin', html: pinSvg(k, '', true, 22) + `<span class="pl" style="left:22px;top:3px;color:#555">${esc(fullNm(p.name))}</span>`, iconSize: [22, 22], iconAnchor: [11, 11] }) })
       .on('click', async () => {
         toast('「' + p.name + '」のくわしい情報を調べています…');
         try { openForm('new', await call('shrineDetail', { osm, n: p.name, k, p: '', a: '', lat, lon })); }
@@ -965,6 +965,7 @@ let curSh = null;
 function openShrine(id, keep) {
   const s = shById(id); if (!s) { $('ovShrine').classList.remove('on'); return; }
   const y = $('ovShrine').scrollTop;
+  if (!keep) raise('ovShrine');
   curSh = id;
   const vs = visitsOf(id), ru = routeUrls(s);
   $('shrineBody').innerHTML = `<div class="ovh"><button class="ib" id="shBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><span style="flex:1"></span><button type="button" class="dirb" id="shEdit"><span class="ti ti-pencil"></span> 寺社を編集</button></div>
@@ -1077,9 +1078,9 @@ function rawCanvas(img, rot, max, cr) {
   const S = sx.getImageData(0, 0, sw, sh).data, W = c.width, H = c.height, x = c.getContext('2d'), out = x.createImageData(W, H), O = out.data;
   const P = k.q.map(p => [p[0] * sw, p[1] * sh]), m = sq2quad(P);
   for (let v = 0; v < H; v++) {
-    const fv = (v + 0.5) / H;
+    const fv = 0.004 + 0.992 * (v + 0.5) / H;   // ふちに机が細く残らないよう、ごくわずか内側を取る
     for (let u = 0; u < W; u++) {
-      const fu = (u + 0.5) / W, z = m[6] * fu + m[7] * fv + 1;
+      const fu = 0.004 + 0.992 * (u + 0.5) / W, z = m[6] * fu + m[7] * fv + 1;
       let px = (m[0] * fu + m[1] * fv + m[2]) / z - 0.5, py = (m[3] * fu + m[4] * fv + m[5]) / z - 0.5;
       if (px < 0) px = 0; else if (px > sw - 1) px = sw - 1;
       if (py < 0) py = 0; else if (py > sh - 1) py = sh - 1;
@@ -1312,6 +1313,8 @@ const usedPages = bid => { const s = new Set(); (D ? D.visits : []).forEach(v =>
 const bookById = id => (D ? D.books : []).find(b => b.id === id);
 const dmain = d => D && D.prefs && D.prefs.df === 's' ? sdate(d) : wdate(d);
 const kdate = s => { const [y, m, d] = s.split('-').map(Number); return wyear(y, m, d, true) + kn(m) + '月' + kn(d) + '日'; };
+// 選ぶボタンなどの名前：山号とかっこ書きだけ外す（縮めると「川越氷川神社」と「氷川神社」の見分けがつかない）
+const fullNm = n => String(n || '').replace(/^.*\s/, '').replace(/（.*）/, '');
 const shortName = n => { const s = String(n || '').replace(/^.*\s/, '').replace(/（.*）/, ''); return s.length > 5 ? s.slice(-4) : s; };
 // 御朱印の紙。o：''（押すと詳細）・'big'（詳細の大きい画像）・'plain'（押しても何もしない）
 function paper(v, g, o) {
@@ -1364,7 +1367,7 @@ function openBook(id, page) {
   bookIdle();
 }
 function pageCap() {
-  const a = first(bk.cur), nm = k => { const x = gAt(k); return x ? shortName((shById(x.v.s) || {}).n) : ''; };
+  const a = first(bk.cur), nm = k => { const x = gAt(k); return x ? fullNm((shById(x.v.s) || {}).n) : ''; };
   if (!bk.spread) return (a + 1) + ' / ' + bk.n + ' ページ' + (nm(a) ? '・' + nm(a) : '');
   const b = Math.min(a + 1, bk.n - 1), ga = gAt(a), gb = gAt(b), ns = [a, b].filter((k, i) => i === 0 || (k !== a && !(ga && gb && ga.g === gb.g))).map(nm).filter(Boolean);
   return (a + 1) + (b > a ? '–' + (b + 1) : '') + ' / ' + bk.n + ' ページ' + (ns.length ? '・' + ns.join('、') : '');
@@ -1467,6 +1470,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-ev]'
 function openG(id, keep) {
   const x = findG(id); if (!x) { $('ovG').classList.remove('on'); return; }
   const y = $('ovG').scrollTop;
+  if (!keep) raise('ovG');
   curG = id;
   const { v, g } = x, s = shById(v.s) || { n: '' }, b = bookById(g.b) || { n: '（なし）' };
   const list = allG(), k = list.findIndex(o => o.g.id === id);
@@ -1500,7 +1504,7 @@ function openG(id, keep) {
     try { const r = await call('setFav', id, g.fav); D = r.data; cache(); toast(g.fav ? 'お気に入りにしました' : 'お気に入りから外しました'); }
     catch (err) { g.fav = !g.fav; openG(id, true); if (err.message !== 'AUTH') toast(msgOf(err)); }
   };
-  $('gShrine').onclick = () => { $('ovG').classList.remove('on'); openShrine(v.s); };
+  $('gShrine').onclick = () => { if ($('ovShrine').classList.contains('on') && curSh === v.s) { $('gBack').onclick(); return; } openShrine(v.s); };   // 寺社のページから来たときは、そこへ戻る
   $('gBook').onclick = () => { ['ovG', 'ovShrine', 'ovFind'].forEach(o => $(o).classList.remove('on')); go('book'); openBook(g.b, g.p - 1); };
   $('gBody').querySelectorAll('[data-gn]').forEach(b => b.onclick = () => openG(b.dataset.gn));
 }
@@ -1524,7 +1528,7 @@ function editG(id) {
   ${(bookById(g.b) || {}).ord !== 'hand' ? '<p class="note" style="margin-top:4px">この御朱印帳は参拝日順に自動で並ぶので、ページはあとで並べ直されます。自分で決めたいときは、御朱印帳の「並べ替え」を使ってください。</p>' : ''}
   <label class="ckb"><input type="checkbox" id="egTwo"${g.two ? ' checked' : ''}> 見開き（2ページ分。次のページも使う）</label>
   <label class="ckb"><input type="checkbox" id="egFav"${g.fav ? ' checked' : ''}> お気に入り</label>
-  <label for="egV">参拝</label><select id="egV"><option value="">この参拝のまま（${esc(shortName(s.n))}・${sdate(v.d)}）</option>${others.map(o => `<option value="${esc(o.id)}">別の参拝へ移す：${esc(shortName((shById(o.s) || {}).n))}・${sdate(o.d)}</option>`).join('')}</select>
+  <label for="egV">参拝</label><select id="egV"><option value="">この参拝のまま（${esc(fullNm(s.n))}・${sdate(v.d)}）</option>${others.map(o => `<option value="${esc(o.id)}">別の参拝へ移す：${esc(fullNm((shById(o.s) || {}).n))}・${sdate(o.d)}</option>`).join('')}</select>
   <div class="err" id="egErr" role="alert"></div>
   <button class="btn pri" id="egSave" style="width:100%;margin-top:14px">保存する</button>
   <button type="button" class="btn dng" id="egDel" style="width:100%;margin-top:8px"><span class="ti ti-trash"></span> この御朱印を消す</button>
@@ -1577,7 +1581,7 @@ function editG(id) {
       D = r.data; cache(); close(); renderAll();
       const ms = [];
       if (r.swapped) ms.push(p + 'ページの御朱印と入れ替えました');
-      if (to) { const w = D.visits.find(o => o.id === to); ms.push('「' + shortName((shById(w.s) || {}).n) + '・' + sdate(w.d) + '」の参拝へ移しました'); }
+      if (to) { const w = D.visits.find(o => o.id === to); ms.push('「' + fullNm((shById(w.s) || {}).n) + '・' + sdate(w.d) + '」の参拝へ移しました'); }
       (r.full || []).forEach(nm => ms.push(nm + ' 満帳'));
       toast(ms.join('。') || '保存しました');
     } catch (x) { if (x.message !== 'AUTH') err(msgOf(x)); }
@@ -1752,7 +1756,7 @@ function recordAt(id, d) {
 function curTab() { return scr.find(k => $('s-' + k).classList.contains('on')) || 'home'; }
 function editVisit(vid) {
   const v = (D ? D.visits : []).find(x => x.id === vid); if (!v) return;
-  const back = { tab: curTab(), sh: $('ovShrine').classList.contains('on') ? curSh : null, g: $('ovG').classList.contains('on') ? curG : null,
+  const back = { tab: curTab(), sh: $('ovShrine').classList.contains('on') ? curSh : null, g: $('ovG').classList.contains('on') ? curG : null, shTop: OVO.indexOf($('ovShrine')) > OVO.indexOf($('ovG')),
     under: OVO.map(o => o.id).filter(k => ['ovFind', 'ovRj', 'ovDay', 'ovDays', 'ovYear', 'ovCal', 'ovPlans', 'ovPlan'].includes(k)) };
   ['ovShrine', 'ovG'].forEach(id => $(id).classList.remove('on'));
   AF = { edit: vid, back, pick: null, ph: (v.ph || []).map(oldItem),
@@ -1768,8 +1772,7 @@ function leaveEdit() {
   const b = AF.back; resetAdd(); renderAll(); go(b.tab);
   // 下に開いていた画面（探す・霊場・めぐりなど）も戻す
   (b.under || []).forEach(k => { $(k).classList.add('on'); if (k === 'ovFind') { renderFindF(); renderFindRes(); } if (k === 'ovDay') openDay(curDay, true); if (k === 'ovDays') openDays(); if (k === 'ovRj') renderRj(); });
-  if (b.sh && shById(b.sh)) openShrine(b.sh);
-  if (b.g && findG(b.g)) openG(b.g);
+  const L = [() => { if (b.sh && shById(b.sh)) openShrine(b.sh); }, () => { if (b.g && findG(b.g)) openG(b.g); }]; if (b.shTop) L.reverse(); L.forEach(f => f());   // 前と同じ重なりで
 }
 $('aCancel').onclick = () => leaveEdit();
 $('aDel').onclick = () => {
@@ -1785,7 +1788,7 @@ function renderAdd() {
   // 最近の寺社（参拝した順）と行きたい寺社
   const rec = [...new Set((D ? D.visits : []).slice().sort((a, b) => (b.d > a.d ? 1 : -1)).map(v => v.s))].slice(0, 4);
   SH().filter(s => s.wish && !rec.includes(s.id)).slice(0, 6 - rec.length).forEach(s => rec.push(s.id));
-  $('aRecent').innerHTML = rec.map(id => shById(id)).filter(Boolean).map(s => `<button type="button" class="chip" data-rs="${esc(s.id)}">${s.wish ? '<span class="ti ti-star"></span> ' : ''}${esc(shortName(s.n))}</button>`).join('');
+  $('aRecent').innerHTML = rec.map(id => shById(id)).filter(Boolean).map(s => `<button type="button" class="chip" data-rs="${esc(s.id)}">${s.wish ? '<span class="ti ti-star"></span> ' : ''}${esc(fullNm(s.n))}</button>`).join('');
   $('aWa').textContent = $('aDate').value ? wdate($('aDate').value) : '';
   refreshRows(); renderRows(); renderAPh();
 }
@@ -2091,7 +2094,7 @@ async function findNear(g) {
   let it = [];
   try { it = (await call('nearShrines', g.lat, g.lon)).items || []; } catch (e) { if (e.message === 'AUTH') return; }
   const list = own.slice();
-  it.forEach(c => { const sv = savedOf(c); if (sv) { if (!list.some(o => o.id === sv.id)) list.push({ id: sv.id, n: sv.n, m: c.m }); } else list.push({ cand: c, n: c.n, m: c.m }); });
+  it.forEach(c => { const sv = savedOf(c); if (sv) { if (!list.some(o => o.id === sv.id)) list.push({ id: sv.id, n: sv.n, m: c.m }); } else if (!own.some(o => rjNorm(o.n) === rjNorm(c.n))) list.push({ cand: c, n: c.n, m: c.m }); });   // 手で入力した寺社と同じ名前の候補は出さない
   // 並べ方：行ったことのある寺社 → 保存した寺社・霊場の札所（名の知れた寺社）を近い順より少し前に → 近い順
   const stops = rjAll().filter(r => !r.my).flatMap(r => r.stops).filter(s => s.lat != null && meters(s, g) < 800);
   const known = c => stops.some(s => { const a = rjNorm(s.n), b = rjNorm(c.n); return a.length > 1 && b.length > 1 && (a.includes(b) || b.includes(a)); });
@@ -2144,9 +2147,9 @@ function recLb(ids) { const w = ids.filter(id => (shById(id) || {}).wish).length
 function cardHtml(g, gi) {
   const u = g.ui = g.ui || newUi(), need = gNeed(g);
   const selHere = BK.sel && g.ids.includes(BK.sel), sp = selHere ? bkPh(BK.sel) : null;
-  const cands = g.cands && g.cands.length ? `<div class="chips">${g.cands.map((c, j) => { const on = g.sh && (c.id ? g.sh.id === c.id : g.sh.cand === c.cand); return `<button type="button" class="chip${on ? ' on' : ''}" data-bcd="${gi}:${j}">${c.went ? '<span class="ti ti-check"></span> ' : c.star ? '<span class="ti ti-star"></span> ' : ''}${esc(shortName(c.n))}<small>${c.m}m</small></button>`; }).join('')}</div>` : '';
+  const cands = g.cands && g.cands.length ? `<div class="chips">${g.cands.map((c, j) => { const on = g.sh && (c.id ? g.sh.id === c.id : g.sh.cand === c.cand); return `<button type="button" class="chip${on ? ' on' : ''}" data-bcd="${gi}:${j}">${c.went ? '<span class="ti ti-check"></span> ' : c.star ? '<span class="ti ti-star"></span> ' : ''}${esc(fullNm(c.n))}<small>${c.m}m</small></button>`; }).join('')}</div>` : '';
   const rec = recentIds().filter(id => !(g.cands || []).some(c => c.id === id));
-  const recBox = rec.length ? `<div style="font-size:12px;color:var(--mute);margin-top:8px">${recLb(rec)}</div><div class="chips">${rec.map(id => { const x = shById(id); return `<button type="button" class="chip" data-brs="${gi}|${esc(id)}">${x.wish ? '<span class="ti ti-star"></span> ' : ''}${esc(shortName(x.n))}</button>`; }).join('')}</div>` : '';
+  const recBox = rec.length ? `<div style="font-size:12px;color:var(--mute);margin-top:8px">${recLb(rec)}</div><div class="chips">${rec.map(id => { const x = shById(id); return `<button type="button" class="chip" data-brs="${gi}|${esc(id)}">${x.wish ? '<span class="ti ti-star"></span> ' : ''}${esc(fullNm(x.n))}</button>`; }).join('')}</div>` : '';
   let shBox;
   if (shOf(g)) shBox = shLine(g);
   else if (u.man) shBox = `<div class="fm"><input id="bmn${gi}" value="${esc(u.q)}" placeholder="寺社の名前" aria-label="寺社の名前" maxlength="60"><div class="g2" style="margin-top:6px"><select id="bmk${gi}" aria-label="種類">${['神社', '寺', 'その他'].map(k => `<option value="${k}">${kindLb(k)}</option>`).join('')}</select><select id="bmp${gi}" aria-label="都道府県">${prefOpts('')}</select></div><button type="button" class="btn pri" data-bmok="${gi}" style="width:100%;margin-top:6px">この名前にする</button><button type="button" class="lnk" data-bmx="${gi}">検索に戻る</button></div>`;
@@ -2797,6 +2800,8 @@ const wdayOf = d => { const [y, m, dd] = d.split('-').map(Number); return '日�
 // 重ねる画面は、あとから開いたものを上に（DOM の順ではなく開いた順。閉じたら外す）
 // 下で開いたままの画面をもう一度開くときは、on を外して付け直すと上に来る
 const OVO = [];
+// もう開いている画面を一番上へ（御朱印の詳細 → 寺社のページ → 別の御朱印、のように行き来するとき）
+function raise(id) { const e = $(id), i = OVO.indexOf(e); if (i < 0 || i === OVO.length - 1) return; OVO.splice(i, 1); OVO.push(e); OVO.forEach((o, k) => o.style.zIndex = 21 + k); }
 const ovObs = new MutationObserver(ms => { ms.forEach(m => { const e = m.target, was = /(^| )on( |$)/.test(m.oldValue || ''), now = e.classList.contains('on'); if (now === was) return; const i = OVO.indexOf(e); if (i >= 0) OVO.splice(i, 1); if (now) OVO.push(e); else e.style.zIndex = ''; }); OVO.forEach((e, i) => e.style.zIndex = 21 + i); });
 document.querySelectorAll('.ov:not(.wel)').forEach(o => ovObs.observe(o, { attributes: true, attributeFilter: ['class'], attributeOldValue: true }));
 
@@ -2969,7 +2974,7 @@ async function goshuinCanvas(gid) {
       draw(90, 90, Wd - 180 - tw, H - 180 - (memo ? 70 : 0));
       const vt = (t, X, Y, size, font, col, maxH) => { x.fillStyle = col; x.font = size + 'px ' + font; x.textAlign = 'center'; let yy = Y; for (const ch of String(t)) { if (yy + size > Y + maxH) break; const r = /[ー－―〜～]/.test(ch); if (r) { x.save(); x.translate(X, yy + size / 2); x.rotate(Math.PI / 2); x.fillText(ch, 0, -size / 2); x.restore(); } else x.fillText(ch, X, yy); yy += size * 1.08; } x.textAlign = 'left'; };
       let X = Wd - 90 - 40;
-      if (SHO.n) { vt(shortName(s.n) || s.n, X, 100, 64, TFONT, ink, H - 200); X -= 90; }
+      if (SHO.n) { vt(fullNm(s.n) || s.n, X, 100, 64, TFONT, ink, H - 200); X -= 90; }
       if (SHO.d) vt(kdate(v.d), X, 104, 30, TFONT, sub, H - 200);
       if (memo) { x.fillStyle = ink; x.font = '28px ' + SFONT; x.fillText(fitText(x, memo, Wd - 180), 90, H - 120); }
     }
@@ -2981,7 +2986,7 @@ async function goshuinCanvas(gid) {
 async function openShare(gid) {
   const o = findG(gid); if (!o || !o.g.img) return;
   const hasMemo = !!(o.g.m || o.v.m);
-  $('shareBody').innerHTML = '<div class="ovh"><button class="ib" id="shBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">画像にして送る</div></div>'
+  $('shareBody').innerHTML = '<div class="ovh"><button class="ib" id="svBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">画像にして送る</div></div>'
     + '<div class="seg" id="shF"><button type="button" data-shf="v">縦長</button><button type="button" data-shf="sq">正方形</button></div>'
     + '<div class="shpv"><span class="note" id="shWait">画像を作っています…</span><img id="shImg" alt="送る画像の見本" hidden></div>'
     + '<div class="shopt"><label><input type="checkbox" data-sho="n"' + (SHO.n ? ' checked' : '') + '> 寺社名</label><label><input type="checkbox" data-sho="d"' + (SHO.d ? ' checked' : '') + '> 参拝日・天気</label>' + (hasMemo ? '<label><input type="checkbox" data-sho="m"' + (SHO.m ? ' checked' : '') + '> メモ</label>' : '') + '</div>'
@@ -2992,13 +2997,13 @@ async function openShare(gid) {
   let n = 0;
   const redraw = async () => { const my = ++n; $('shGo').disabled = true; const c = await goshuinCanvas(gid); if (my !== n || !c) return; shareCv = c; $('shImg').src = c.toDataURL('image/jpeg', 0.8); $('shImg').hidden = false; $('shWait').hidden = true; $('shGo').disabled = false; };
   seg(); redraw();
-  $('shBack').onclick = () => $('ovShare').classList.remove('on');
+  $('svBack').onclick = () => $('ovShare').classList.remove('on');
   $('shF').onclick = e => { const b = e.target.closest('[data-shf]'); if (b && b.dataset.shf !== SHO.f) { SHO.f = b.dataset.shf; LS.set('pg.shf', SHO.f); seg(); redraw(); } };
   $('shareBody').querySelectorAll('[data-sho]').forEach(i => i.onchange = () => { SHO[i.dataset.sho] = i.checked; redraw(); });
   $('shGo').onclick = async () => {
     if (!shareCv) return;
     const blob = await new Promise(ok => shareCv.toBlob(ok, 'image/jpeg', 0.92));
-    await saveFile(blob, 'peregrina-' + (shortName((shById(o.v.s) || {}).n) || 'goshuin') + '-' + o.v.d + '.jpg');
+    await saveFile(blob, 'peregrina-' + (fullNm((shById(o.v.s) || {}).n) || 'goshuin') + '-' + o.v.d + '.jpg');
   };
 }
 
@@ -3120,7 +3125,7 @@ async function findLinks(s, p, btn) {
 const PLANS = () => (D && D.plans) || [];
 const planById = id => PLANS().find(p => p.id === id);
 const planSh = p => p.s.map(shById).filter(Boolean);
-const planNm = p => p.n || planSh(p).slice(0, 2).map(s => shortName(s.n)).join('・') + (planSh(p).length > 2 ? ' ほか' : '') || '参拝の予定';
+const planNm = p => p.n || planSh(p).slice(0, 2).map(s => fullNm(s.n)).join('・') + (planSh(p).length > 2 ? ' ほか' : '') || '参拝の予定';
 const addDays = (d, n) => { const [y, m, dd] = d.split('-').map(Number), t = new Date(y, m - 1, dd + n); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
 const daysTo = d => { const f = x => { const [y, m, dd] = x.split('-').map(Number); return Date.UTC(y, m - 1, dd); }; return Math.round((f(d) - f(today())) / 864e5); };
 const mdw = d => { const [, m, dd] = d.split('-').map(Number); return m + '月' + dd + '日（' + wdayOf(d) + '）'; };
