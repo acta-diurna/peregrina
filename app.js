@@ -2419,11 +2419,34 @@ async function bulkSave() {
 }
 DRAFT.get().then(x => { if (x && Array.isArray(x.gs) && x.gs.length) { BK = { ph: x.ph || [], gs: x.gs.map(g => Object.assign(g, { ui: newUi() })), book: x.book || '', sel: null, saving: false, retry: !!x.retry }; if ($('s-add').classList.contains('on')) rerender(); } renderDraft(); });
 
+/* ---- 使い方（説明書）：manual.html（tools/make-manual.js が作る）を、設定からアプリの中に出す ---- */
+let manOk = false;
+async function openManual() {
+  $('ovMan').classList.add('on');
+  if (manOk) return;
+  $('ovMan').scrollTop = 0; $('manBody').innerHTML = '<p class="note">読み込んでいます…</p>';
+  try {
+    const r = await fetch('manual.html'); if (!r.ok) throw new Error();
+    const d = new DOMParser().parseFromString(await r.text(), 'text/html'), m = d.querySelector('main'); if (!m || !m.querySelector('section')) throw new Error();
+    // アプリの見た目と混ざらないよう、別の囲い（shadow）に入れる。色だけ、選んでいる見た目に合わせる
+    const h = document.createElement('div'), s = h.attachShadow({ mode: 'open' }), st = document.createElement('style');
+    st.textContent = d.querySelector('style').textContent.replace('body{', ':host{display:block;') + ':host{--p:transparent;--i:inherit;--l:var(--line);--m:var(--mute);--c:var(--surf);--a:var(--acc)}main{padding:4px 0 40px}h1{display:none}';
+    s.append(st, document.importNode(m, true));
+    s.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (!a) return; e.preventDefault(); const t = s.getElementById(a.getAttribute('href').slice(1)); if (t) t.scrollIntoView({ block: 'start' }); });
+    $('manBody').replaceChildren(h); manOk = true;
+  } catch (e) {
+    $('manBody').innerHTML = '<p>説明書を読み込めませんでした。電波のある所で、もう一度開いてください（一度開くと、圏外でも見られます）。</p><button type="button" class="btn" id="mnRe" style="width:100%">もう一度読み込む</button>';
+    $('mnRe').onclick = openManual;
+  }
+}
+$('manOpen').onclick = openManual;
+$('mnBack').onclick = () => $('ovMan').classList.remove('on');
+
 /* ---- 合言葉の画面 ---- */
 function showKey(msg) {
   $('keyErr').textContent = msg || '';
   $('keyIos').hidden = !isIOS || !!(matchMedia('(display-mode: standalone)').matches || navigator.standalone);
-  ['ovSet', 'ovBook', 'ovWel', 'ovShrine', 'ovWish', 'ovG', 'ovEdit', 'ovSort', 'ovPick', 'ovYear', 'ovRj', 'ovPlans', 'ovPlan', 'ovPform', 'ovCal', 'ovOut'].forEach(id => $(id).classList.remove('on'));
+  ['ovSet', 'ovBook', 'ovWel', 'ovShrine', 'ovWish', 'ovG', 'ovEdit', 'ovSort', 'ovPick', 'ovYear', 'ovRj', 'ovPlans', 'ovPlan', 'ovPform', 'ovCal', 'ovOut', 'ovMan'].forEach(id => $(id).classList.remove('on'));
   $('ovKey').classList.add('on'); window.scrollTo(0, 0);
   setTimeout(() => { try { $('keyIn').focus(); } catch (e) { } }, 60);
 }

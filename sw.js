@@ -1,6 +1,6 @@
 // Peregrina の Service Worker：画面のファイルだけを扱う（データ＝GAS への通信は触らない）
 // つながるときは新しいものを取り、つながらないときは前回のものを出す
-const CACHE = 'peregrina-20261223-2245';
+const CACHE = 'peregrina-20261223-2257';
 const EXT = 'peregrina-ext';   // 外の文字・アイコン（版が変わっても消さない）
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'reijo.js', 'koyomi.js', 'qr.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting())); });
@@ -14,6 +14,11 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (u.origin !== location.origin) return;
+  // 説明書（大きいので最初には取らない）：開いたときに取り、圏外では前に開いたものを出す
+  if (u.pathname.endsWith('/manual.html')) {
+    e.respondWith(caches.open(EXT).then(c => fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) c.put('manual.html', r.clone()); return r; }).catch(() => c.match('manual.html').then(r => r || Response.error()))));
+    return;
+  }
   // 電波が弱いとき（つながっているのに返事が来ない）は、4秒待って前回のものを出す。新しいものは届きしだい次のためにしまう
   const net = fetch(e.request, { cache: 'no-cache' }).then(r => {
     if (r.ok) { const cp = r.clone(); caches.open(CACHE).then(c => c.put(e.request, cp)); }
