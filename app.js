@@ -2430,10 +2430,21 @@ async function openManual() {
     const d = new DOMParser().parseFromString(await r.text(), 'text/html'), m = d.querySelector('main'); if (!m || !m.querySelector('section')) throw new Error();
     // アプリの見た目と混ざらないよう、別の囲い（shadow）に入れる。色だけ、選んでいる見た目に合わせる
     const h = document.createElement('div'), s = h.attachShadow({ mode: 'open' }), st = document.createElement('style');
-    st.textContent = d.querySelector('style').textContent.replace('body{', ':host{display:block;') + ':host{--p:transparent;--i:inherit;--l:var(--line);--m:var(--mute);--c:var(--surf);--a:var(--acc)}main{padding:4px 0 40px}h1{display:none}';
+    st.textContent = d.querySelector('style').textContent.replace('body{', ':host{display:block;') + ':host{--p:transparent;--i:inherit;--l:var(--line);--m:var(--mute);--c:var(--surf);--a:var(--acc)}main{padding:0 0 40px}h1,nav{display:none}section:first-of-type{margin-top:0;border-top:0}';
     s.append(st, document.importNode(m, true));
-    s.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (!a) return; e.preventDefault(); const t = s.getElementById(a.getAttribute('href').slice(1)); if (t) t.scrollIntoView({ block: 'start' }); });
     $('manBody').replaceChildren(h); manOk = true;
+    // 目次：上の固定した帯に出す。押すとその章へ、読み進めると今の章に色が付く
+    const nav = $('manNav'), ov = $('ovMan'), secs = [...s.querySelectorAll('section')], top = x => x.getBoundingClientRect().top - $('manBar').getBoundingClientRect().bottom;
+    nav.innerHTML = [...s.querySelectorAll('nav a')].map((a, i) => `<button type="button" class="chip" data-ms="${i}">${esc(a.textContent)}</button>`).join('');
+    let cur = -1;
+    const mark = () => {
+      let i = 0; secs.forEach((x, k) => { if (top(x) <= 40) i = k; });
+      if (ov.scrollTop + ov.clientHeight >= ov.scrollHeight - 4) i = secs.length - 1;
+      if (i === cur) return; cur = i;
+      nav.querySelectorAll('.chip').forEach((b, k) => { b.classList.toggle('on', k === i); if (k === i) { b.setAttribute('aria-current', 'true'); nav.scrollLeft = b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2; } else b.removeAttribute('aria-current'); });
+    };
+    nav.onclick = e => { const b = e.target.closest('[data-ms]'); if (b) { ov.scrollTop += top(secs[+b.dataset.ms]); mark(); } };
+    ov.onscroll = mark; mark();
   } catch (e) {
     $('manBody').innerHTML = '<p>説明書を読み込めませんでした。電波のある所で、もう一度開いてください（一度開くと、圏外でも見られます）。</p><button type="button" class="btn" id="mnRe" style="width:100%">もう一度読み込む</button>';
     $('mnRe').onclick = openManual;

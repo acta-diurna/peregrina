@@ -293,6 +293,12 @@ html.iosf[data-skin^=d] .tabs{margin-bottom:calc(10px + max(env(safe-area-inset-
 .qrbox{display:grid;place-items:center;gap:6px;margin-top:12px;text-align:center;font-size:12px;color:var(--mute)}
 /* ---- 本番で足したもの ---- */
 .ovin{padding:calc(10px + env(safe-area-inset-top,0px)) 18px calc(30px + env(safe-area-inset-bottom,0px))}
+/* 使い方：戻ると目次を上に固定する。目次は横に動かせる1段 */
+#manBar{position:sticky;top:0;z-index:2;background:var(--bg);margin:calc(-10px - env(safe-area-inset-top,0px)) -18px 0;padding:calc(10px + env(safe-area-inset-top,0px)) 18px 0;border-bottom:.5px solid var(--line)}
+#manNav{display:flex;gap:6px;overflow-x:auto;margin:0 -18px;padding:4px 18px 10px;scrollbar-width:none;overscroll-behavior-x:contain}
+#manNav::-webkit-scrollbar{display:none}
+#manNav:empty{display:none}
+#manNav .chip{flex:0 0 auto;white-space:nowrap;min-height:40px}
 .ovh{display:flex;align-items:center;gap:6px;margin-left:-10px}
 .ovt{font-family:var(--tf);font-size:18px}
 .err{color:#E2574C;font-size:13px;margin-top:8px;min-height:1em}
