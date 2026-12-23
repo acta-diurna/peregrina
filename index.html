@@ -15,8 +15,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Bodoni+Moda:ital,wght@1,500&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-<link rel="stylesheet" href="app.css?v=20261222-2222">
-<script>window.PG_API="https://script.google.com/macros/s/AKfycbyGkLvSxnbKtbPn5tLGc91GGkeHA7J9jmO8tARI9xXAlO6z2j_XJ67kn9pCjvv8NM9WeQ/exec";window.PG_BUILD="20261222-2222"</script>
+<link rel="stylesheet" href="app.css?v=20261223-2208">
+<script>window.PG_API="https://script.google.com/macros/s/AKfycbyGkLvSxnbKtbPn5tLGc91GGkeHA7J9jmO8tARI9xXAlO6z2j_XJ67kn9pCjvv8NM9WeQ/exec";window.PG_BUILD="20261223-2208"</script>
 </head>
 <body>
 <div class="app" id="app">
@@ -94,7 +94,7 @@
         <div class="bookwrap" id="bookwrap" tabindex="0" aria-label="御朱印帳のページ。左右の矢印キーでめくれます"><div class="book rtl spread" id="book"><div class="pgx hS" id="hS"></div><div class="pgx hL" id="hL"></div><div class="leaf" id="leaf"><div class="face front"><div class="fi" id="lfF"></div><div class="shade" id="lfS"></div></div><div class="face back"><div class="fi" id="lfB"></div><div class="shade2" id="lfS2"></div></div></div><div class="spine"></div></div></div>
         <div class="pn" id="pn"></div>
         <div class="nav2"><button class="btn" id="pgL"></button><button class="btn" id="pgR"></button></div>
-        <div style="display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap"><button class="dirb" id="modeT"></button><button class="dirb" id="dirT"></button><button class="dirb" id="bkSort"><span class="ti ti-arrows-sort"></span> 並べ替え</button></div>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap"><button class="dirb" id="modeT"></button><button class="dirb" id="dirT"></button><button class="dirb" id="bkSort"><span class="ti ti-arrows-sort"></span> 並べ替え</button><button class="dirb" id="bkOut"><span class="ti ti-file-type-pdf"></span> PDF・画像にする</button></div>
         <p class="note" style="text-align:center;margin-top:6px">ページの端をつまんで横に引くか、ボタンでめくれます。御朱印を押すと詳細が開きます。</p>
       </div>
     </section>
@@ -161,6 +161,11 @@
   <div class="ov" id="ovDays"><div class="ovin" id="daysBody"></div></div>
   <div class="ov" id="ovShare"><div class="ovin" id="shareBody"></div></div>
   <div class="ov" id="ovRoute"><div class="ovin" id="routeBody"></div></div>
+  <div class="ov" id="ovPlans"><div class="ovin" id="plansBody"></div></div>
+  <div class="ov" id="ovPlan"><div class="ovin" id="planBody"></div></div>
+  <div class="ov" id="ovPform"><div class="ovin" id="pformBody"></div></div>
+  <div class="ov" id="ovCal"><div class="ovin" id="calBody"></div></div>
+  <div class="ov" id="ovOut"><div class="ovin" id="outBody"></div></div>
   <div class="ov" id="ovRj"><div class="ovin" id="rjBody"></div></div>
   <div class="ov" id="ovWish"><div class="ovin" id="wishBody"></div></div>
   <div class="ov" id="ovSet"><div class="ovin">
@@ -224,8 +229,8 @@
 <div class="phv" id="phv" role="dialog" aria-label="写真"><img id="phvImg" alt=""><button type="button" class="ib" id="phvX" aria-label="閉じる"><span class="ti ti-x"></span></button><div id="phvMsg"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <div class="askbg" id="askBg"><div class="asksh" role="alertdialog" aria-modal="true" aria-labelledby="askMsg"><p id="askMsg"></p><button type="button" class="btn pri" id="askOk" style="background:#C8402F;border-color:#C8402F;color:#fff"></button><button type="button" class="btn" id="askNo">キャンセル</button></div></div>
-<script src="reijo.js?v=20261222-2222"></script>
-<script src="koyomi.js?v=20261222-2222"></script>
-<script src="app.js?v=20261222-2222"></script>
+<script src="reijo.js?v=20261223-2208"></script>
+<script src="koyomi.js?v=20261223-2208"></script>
+<script src="app.js?v=20261223-2208"></script>
 </body>
 </html>

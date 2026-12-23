@@ -13,7 +13,7 @@ const LS = {
 let TOK = LS.get('pg.t'), D = null, ME = '';
 let toastT;
 const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), t.length > 22 ? 3400 : 1800); };
-function ask(msg, ok, fn) { $('askMsg').textContent = msg; $('askOk').textContent = ok; $('askBg').classList.add('on'); $('askOk').focus(); $('askOk').onclick = () => { $('askBg').classList.remove('on'); fn(); }; }
+function ask(msg, ok, fn, soft) { $('askOk').style.cssText = soft ? '' : 'background:#C8402F;border-color:#C8402F;color:#fff'; $('askMsg').textContent = msg; $('askOk').textContent = ok; $('askBg').classList.add('on'); $('askOk').focus(); $('askOk').onclick = () => { $('askBg').classList.remove('on'); fn(); }; }
 $('askNo').onclick = () => $('askBg').classList.remove('on');
 $('askBg').addEventListener('click', e => { if (e.target === $('askBg')) $('askBg').classList.remove('on'); });
 
@@ -104,6 +104,9 @@ function renderAll() {
   if ($('ovG').classList.contains('on')) { if (curG && findG(curG)) openG(curG, true); else $('ovG').classList.remove('on'); }
   if ($('ovDay').classList.contains('on') && curDay) openDay(curDay, true);
   if ($('ovDays').classList.contains('on')) openDays();
+  if ($('ovPlans').classList.contains('on')) openPlans(true);
+  if ($('ovPlan').classList.contains('on') && curPlan) openPlan(curPlan, true);
+  if ($('ovCal').classList.contains('on')) drawCal();
 }
 function renderHome() {
   const Y = new Date().getFullYear(), vs = (D && D.visits || []).filter(v => String(v.d).startsWith(Y));
@@ -115,11 +118,11 @@ function renderHome() {
   $('hFigs').innerHTML = [[yg, '今年の御朱印'], [yp, '今年の都道府県'], [gs, '御朱印 累計']].map(f => `<div class="fig3"><b>${f[0]}</b><span>${f[1]}</span></div>`).join('');
   const books = D ? D.books.length : 0;
   const recent = allG().slice(0, 8);
-  $('homeBody').innerHTML = pendHtml() + (recent.length
+  $('homeBody').innerHTML = pendHtml() + planHome() + (recent.length
     ? `<h2>最近の御朱印 <small>${gs}体</small></h2><div class="strip">${recent.map(o => `<div>${paper(o.v, o.g)}<div class="cap">${esc((shById(o.v.s) || {}).n || '')}<br>${sdate(o.v.d)}</div></div>`).join('')}</div>`
     : (D && D.visits.length || QUEUE.length ? '' : `<div class="empty-home"><b>ようこそ、Peregrina へ</b>まだ御朱印の記録はありません。下の ＋ から記録できます。${books ? '' : '先に御朱印帳のタブで御朱印帳を作っておくと便利です。'}</div>`))
     + rjHome() + wishHome();
-  fillPhotos($('homeBody'));
+  fillPhotos($('homeBody')); fillFc($('homeBody'));
 }
 const later = (id, icon, title, text) => { $(id).innerHTML = `<span class="ti ti-${icon}"></span><b>${title}</b>${text}`; };
 /* ---- 統計（暦年。今年・去年・全期間） ---- */
@@ -893,8 +896,7 @@ function openForm(mode, s) {
   <div class="g2" style="margin-top:14px"><div><label for="fK" style="margin-top:0">種類</label><select id="fK">${['神社', '寺', 'その他'].map(k => `<option value="${k}"${k === (x.k || '神社') ? ' selected' : ''}>${kindLb(k)}</option>`).join('')}</select></div><div><label for="fP" style="margin-top:0">都道府県</label><select id="fP">${prefOpts(x.p)}</select></div></div>
   <label for="fA">住所（市区町村から。なくても可）</label><input id="fA" value="${esc(x.a || '')}" maxlength="120">
   ${infoHtml(x)}${descHtml(x)}
-  <label for="fU">ホームページ（なくても可）</label><input id="fU" type="url" inputmode="url" value="${esc(x.hp || '')}" placeholder="https://（ホームページの URL）">
-  <div class="src">${mode === 'manual' ? 'ホームページがあれば貼っておくと、寺社のページから開けます。' : x.hp ? 'ホームページの URL です。違っていたら直してください。' : 'ホームページは見つかりませんでした。あれば貼ってください。'}</div>
+  ${linkFields(x, 'f')}
   ${(x.refs || []).length ? `<div class="src">参考のリンク：${x.refs.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, '').slice(0, 40))}</a>`).join('、')}</div>` : ''}
   ${ed ? '' : `<h2 style="margin-top:20px">行きたい寺社</h2>
   <label for="fM" style="margin-top:0">理由・メモ（なくても可）</label><textarea id="fM" maxlength="300" placeholder="東国三社めぐり／限定御朱印が目当て"></textarea>
@@ -910,10 +912,10 @@ function openForm(mode, s) {
   if (mode === 'manual' && !x.n) setTimeout(() => $('fN').focus(), 60);
 }
 async function saveForm(wish) {
-  const x = FM.s, n = $('fN').value.trim(), hp = okUrl($('fU').value);
+  const x = FM.s, n = $('fN').value.trim(), LK = readLinks('f');
   if (!n) { $('fErr').textContent = '寺社の名前を入れてください'; $('fN').focus(); return; }
-  if (hp === null) { $('fErr').textContent = 'ホームページの URL を確かめてください（https:// から）'; $('fU').focus(); return; }
-  const rec = Object.assign({}, x, { n, yo: $('fY').value.trim(), k: $('fK').value, p: $('fP').value, a: $('fA').value.trim(), hp, manual: FM.mode === 'manual' ? true : !!x.manual });
+  if (LK.err) { $('fErr').textContent = LK.err; $(LK.id).focus(); return; }
+  const rec = Object.assign({}, x, { n, yo: $('fY').value.trim(), k: $('fK').value, p: $('fP').value, a: $('fA').value.trim(), hp: LK.hp, ig: LK.ig, tw: LK.tw, manual: FM.mode === 'manual' ? true : !!x.manual });
   if (FM.mode !== 'edit') Object.assign(rec, { wish, want: wish ? $('fM').value.trim() : '', when: wish ? +$('fT').value || '' : '' });
   const btns = ['fSave', 'fOnly'].map($).filter(Boolean); btns.forEach(b => b.disabled = true);
   try {
@@ -973,14 +975,14 @@ function openShrine(id, keep) {
   ${s.manual ? '<div class="src">手で入力した寺社</div>' : ''}
   <div class="kvs" style="margin:14px 0 10px"><a class="btn" href="${ru.g}" target="_blank" rel="noopener"><span class="ti ti-route"></span> Google マップで経路</a><a class="btn" href="${ru.a}" target="_blank" rel="noopener"><span class="ti ti-map-pin"></span> Apple マップで経路</a></div>
   <button type="button" class="lnk" id="posT" style="margin:-6px 0 6px;padding-left:0"><span class="ti ti-map-pin-cog"></span> ${s.lat != null ? '地図の位置を直す' : '地図で位置を決める（今は位置がわかりません）'}</button>
-  <div style="margin:0 0 14px">${s.hp ? `<a class="btn" href="${esc(s.hp)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:inherit"><span class="ti ti-world"></span> ホームページを開く <span class="ti ti-external-link"></span></a>` : ''}
-  <button type="button" class="lnk" id="hpT" style="margin-left:${s.hp ? '8px' : '0'}">${s.hp ? 'URL を変える' : 'ホームページの URL を登録'}</button>
-  <div id="hpBox" class="fm" hidden><div class="srch"><input id="hpIn" type="url" inputmode="url" value="${esc(s.hp || '')}" placeholder="https://（ホームページの URL）" aria-label="ホームページの URL"><button type="button" class="btn pri" id="hpSave">保存</button></div>${s.hp ? '<button type="button" class="lnk" id="hpDel">URL を消す</button>' : ''}</div>
+  <div style="margin:0 0 14px">${linksHtml(s)}
+  <button type="button" class="lnk" id="hpT" style="padding-left:0">${s.hp || s.ig || s.tw ? 'ホームページ・SNS のリンクを変える' : 'ホームページ・SNS のリンクを登録'}</button>
+  <div id="hpBox" class="fm" hidden>${linkFields(s, 'hp')}<div class="err" id="hpErr" role="alert"></div><button type="button" class="btn" id="hpFind" style="width:100%;margin-top:10px"><span class="ti ti-search"></span> 空いている欄を Wikidata などから探す</button><button type="button" class="btn pri" id="hpSave" style="width:100%;margin-top:8px">保存する</button></div>
   ${(s.refs || []).length ? `<div class="src">参考のリンク：${s.refs.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, '').slice(0, 40))}</a>`).join('、')}</div>` : ''}</div>
   ${vs.length ? `<div class="pill" style="background:var(--acc);color:var(--on)">参拝 ${vs.length}回</div>` : ''}
   ${s.wish ? `<div class="miss" style="border-style:solid;border-color:var(--acc)"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-weight:500;color:var(--acc)"><span class="ti ti-star"></span> 行きたい寺社${s.when ? '・' + s.when + '月ごろ' : ''}</b><button type="button" class="lnk" id="wantT" style="padding:0;min-height:32px">編集</button></div><div style="color:var(--mute);margin-top:4px">${esc(s.want || '')}</div></div>`
     : `<button type="button" class="btn" id="wantT" style="margin-top:${vs.length ? '8px' : '0'}"><span class="ti ti-star"></span> ${vs.length ? 'また行きたい寺社に追加する' : '行きたい寺社に追加'}</button>`}
-  <button type="button" class="btn pri" id="shRec" style="width:100%;margin-top:10px"><span class="ti ti-stamp"></span> ${s.wish && !vs.length ? '行った！ 参拝と御朱印を記録する' : 'この寺社の参拝を記録する'}</button>
+  <button type="button" class="btn pri" id="shRec" style="width:100%;margin-top:10px"><span class="ti ti-rubber-stamp"></span> ${s.wish && !vs.length ? '行った！ 参拝と御朱印を記録する' : 'この寺社の参拝を記録する'}</button>
   ${s.before ? `<div class="src" style="margin-top:10px">行く前のメモ：${esc(s.before)}</div>` : ''}
   ${rjOfShrine(id)}
   <h2>この寺社での記録</h2>
@@ -992,13 +994,14 @@ function openShrine(id, keep) {
   $('posT').onclick = () => openPick(id);
   $('wantT').onclick = () => openWish(id);
   $('shRec').onclick = () => recordAt(id);
-  $('hpT').onclick = () => { $('hpBox').hidden = !$('hpBox').hidden; if (!$('hpBox').hidden) $('hpIn').focus(); };
-  const setHp = async (u, msg) => {
-    try { const r = await call('saveShrine', Object.assign({}, s, { hp: u })); D = r.data; cache(); renderAll(); openShrine(id); toast(msg); }
-    catch (err) { if (err.message !== 'AUTH') toast(msgOf(err)); }
+  $('hpT').onclick = () => { $('hpBox').hidden = !$('hpBox').hidden; };
+  $('hpFind').onclick = e => findLinks(s, 'hp', e.currentTarget);
+  $('hpSave').onclick = async () => {
+    const L = readLinks('hp'); if (L.err) { $('hpErr').textContent = L.err; $(L.id).focus(); return; }
+    $('hpSave').disabled = true;
+    try { const r = await call('saveShrine', Object.assign({}, s, L)); D = r.data; cache(); renderAll(); openShrine(id, true); toast('リンクを保存しました'); }
+    catch (err) { if ($('hpSave')) $('hpSave').disabled = false; if (err.message !== 'AUTH') toast(msgOf(err)); }
   };
-  $('hpSave').onclick = () => { const u = okUrl($('hpIn').value); if (u === null) { toast('URL を確かめてください（https:// から）'); $('hpIn').focus(); return; } setHp(u, u ? 'ホームページを登録しました' : 'URL を消しました'); };
-  if ($('hpDel')) $('hpDel').onclick = () => setHp('', 'URL を消しました');
   const nv = vs.length, ng = vs.reduce((a, v) => a + (v.g || []).length, 0);
   if ($('shDel')) $('shDel').onclick = () => ask('「' + s.n + '」を消します。' + (nv ? '参拝 ' + nv + ' 件' + (ng ? 'と御朱印 ' + ng + ' 体' : '') + 'も一緒にごみ箱に入ります（写真も）。' : '') + (s.wish ? '行きたい寺社のメモも一緒に消えます。' : '') + '30日のあいだは設定の「ごみ箱」から' + (nv ? 'まとめて' : '') + '元に戻せます。', nv ? '記録ごと消す' : '消す', async () => {
     try { const r = await call('delShrine', id, nv > 0); D = r.data; cache(); renderAll(); $('ovShrine').classList.remove('on'); curSh = null; toast('ごみ箱に入れました'); }
@@ -1036,7 +1039,27 @@ async function loadImg(file) {
 }
 // cr：切り抜く範囲（回転したあとの写真に対する割合 {x, y, w, h}）。なければ全体
 // 写真を回転・切り抜きしたキャンバス。cr.q（回転したあとの写真に対する四隅の割合。左上・右上・右下・左下）があれば、台形をまっすぐな長方形に直す
-function photoCanvas(img, rot, max, cr) {
+function photoCanvas(img, rot, max, cr, ad) { const c = rawCanvas(img, rot, max, cr); if (ad) adjCanvas(c, ad); return c; }
+/* 明るさ・色の補正。ad = {g:[赤,緑,青の倍率], b:明るさ, w:色あい（＋で黄色く）, k:くっきり}（b・w は -100〜100、k は 0〜100） */
+function adjLut(ad) {
+  const g = ad.g || [1, 1, 1], ex = Math.pow(2, -(ad.b || 0) / 100), wm = [1 + (ad.w || 0) * 0.0016, 1 + (ad.w || 0) * 0.0004, 1 - (ad.w || 0) * 0.0022], k = 1 + (ad.k || 0) * 0.009;
+  return [0, 1, 2].map(c => { const t = new Uint8ClampedArray(256); for (let i = 0; i < 256; i++) { let v = 255 * Math.pow(Math.min(1, i * g[c] * wm[c] / 255), ex); if (v < 235) v = Math.min(235, (v - 235) * k + 235); t[i] = v; } return t; });
+}
+function adjCanvas(c, ad) {
+  const x = c.getContext('2d'), im = x.getImageData(0, 0, c.width, c.height), d = im.data, [r, g, b] = adjLut(ad);
+  for (let i = 0; i < d.length; i += 4) { d[i] = r[d[i]]; d[i + 1] = g[d[i + 1]]; d[i + 2] = b[d[i + 2]]; }
+  x.putImageData(im, 0, 0);
+}
+// おまかせ：写真の中の明るい所（御朱印の紙）を、少し温かい白になるようにそろえる
+function autoAd(img, rot, cr) {
+  const c = rawCanvas(img, rot, 260, cr), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, P = [];
+  for (let i = 0; i < d.length; i += 4) P.push([d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11, d[i], d[i + 1], d[i + 2]]);
+  P.sort((a, b) => a[0] - b[0]);
+  const m = P.slice(Math.floor(P.length * .6), Math.max(1, Math.floor(P.length * .95))), av = [1, 2, 3].map(j => m.reduce((a, p) => a + p[j], 0) / Math.max(1, m.length)), T = [244, 240, 230];
+  return { g: av.map((v, j) => Math.round(Math.max(.8, Math.min(3.2, T[j] / Math.max(1, v))) * 1000) / 1000), b: 0, w: 0, k: 15 };
+}
+const adNone = a => !a || (!a.b && !a.w && !a.k && (!a.g || a.g.every(v => v === 1)));
+function rawCanvas(img, rot, max, cr) {
   const r = ((rot % 360) + 360) % 360, RW = r % 180 ? img.height : img.width, RH = r % 180 ? img.width : img.height;
   const k = cr || { x: 0, y: 0, w: 1, h: 1 }, cw = k.w * RW, ch = k.h * RH;
   const s = Math.min(1, max / Math.max(cw, ch)), c = document.createElement('canvas');
@@ -1086,13 +1109,13 @@ function quadCr(q, RW, RH) {
   const w = (L(0, 1) + L(3, 2)) / 2, h = (L(0, 3) + L(1, 2)) / 2, xs = q.map(p => p[0]), ys = q.map(p => p[1]);
   return { q, x: Math.min(...xs), y: Math.min(...ys), w: w / RW, h: h / RH };
 }
-function toJpeg(img, rot, max, q, cr) { return photoCanvas(img, rot, max, cr).toDataURL('image/jpeg', q); }
+function toJpeg(img, rot, max, q, cr, ad) { return photoCanvas(img, rot, max, cr, ad).toDataURL('image/jpeg', q); }
 // 送る形に：標準の画質（長い辺 2000px・0.5MB ほど）と一覧用の小さい写真
 function makePhoto(it) {
-  const cv = photoCanvas(it.img, it.rot, 2000, it.cr);   // 台形を直すのは時間がかかるので1回だけ
+  const cv = photoCanvas(it.img, it.rot, 2000, it.cr, it.ad);   // 台形を直すのは時間がかかるので1回だけ
   let q = 0.82, full = cv.toDataURL('image/jpeg', q);
   while (full.length > 0.75e6 && q > 0.5) { q -= 0.1; full = cv.toDataURL('image/jpeg', q); }
-  return { full, thumb: toJpeg(it.img, it.rot, 480, 0.72, it.cr) };
+  return { full, thumb: toJpeg(it.img, it.rot, 480, 0.72, it.cr, it.ad) };
 }
 async function fileItems(files) {
   const out = [];
@@ -1127,23 +1150,28 @@ async function ensureImg(it) {
   if (!u) throw new Error('写真を読み込めませんでした');
   it.img = await urlImg(u);
 }
-async function turn(it) { await ensureImg(it); it.rot = (it.rot + 90) % 360; it.up = null; it.cr = null; it.prev = null; }
+async function turn(it) { await ensureImg(it); it.rot = (it.rot + 90) % 360; it.up = null; it.cr = null; it.prev = it.ad ? toJpeg(it.img, it.rot, 480, 0.8, null, it.ad) : null; }
 // 切り抜く：写真の上に枠を出し、四隅か枠の中を引っぱって紙の部分に合わせる。決めたら true
 let cropEl = null;
 function cropPhoto(it) {
   if (!cropEl) {
     cropEl = document.createElement('div'); cropEl.className = 'crop';
-    cropEl.innerHTML = '<div class="ct" id="cT"></div><div class="cst" id="cSt"><canvas id="cCv"></canvas><div class="cbx" id="cBx"><i class="ch" data-h="tl"></i><i class="ch" data-h="tr"></i><i class="ch" data-h="bl"></i><i class="ch" data-h="br"></i></div><svg class="cq" id="cQ"></svg></div>'
-      + '<div class="cmode"><button type="button" id="cMr">長方形で切り抜く</button><button type="button" id="cMq">四隅を合わせて斜めを直す</button></div>'
-      + '<div class="cbt"><button type="button" class="btn" id="cRot"><span class="ti ti-rotate-clockwise"></span> 回転</button><button type="button" class="btn" id="cAll"><span class="ti ti-maximize"></span> 全体に戻す</button></div>'
+    cropEl.innerHTML = '<div class="cmode" style="margin:0 0 6px"><button type="button" id="cTc">切り抜き</button><button type="button" id="cTa">明るさ・色</button></div><div class="ct" id="cT"></div><div class="cst" id="cSt"><canvas id="cCv"></canvas><div class="cbx" id="cBx"><i class="ch" data-h="tl"></i><i class="ch" data-h="tr"></i><i class="ch" data-h="bl"></i><i class="ch" data-h="br"></i></div><svg class="cq" id="cQ"></svg></div>'
+      + '<div class="cadj" id="cAdj"><div class="cbt" style="margin-top:0"><button type="button" class="btn" id="cAuto"><span class="ti ti-sparkles"></span> おまかせで直す</button><button type="button" class="btn" id="cOrg" aria-pressed="false">元の写真を見る</button></div>'
+      + [['b', '明るさ', '暗く', '明るく', -100], ['w', '色あい', '青く', '黄色く', -100], ['k', 'くっきり', '弱く', '強く', 0]].map(s => '<label class="csl"><b>' + s[1] + '</b><small>' + s[2] + '</small><input type="range" min="' + s[4] + '" max="100" step="1" data-ad="' + s[0] + '" aria-label="' + s[1] + '"><small>' + s[3] + '</small></label>').join('') + '<button type="button" class="clnk" id="cOff">補正をやめる（元の色に戻す）</button></div>'
+      + '<div class="cmode" id="cMode"><button type="button" id="cMr">長方形で切り抜く</button><button type="button" id="cMq">四隅を合わせて斜めを直す</button></div>'
+      + '<div class="cbt" id="cTool"><button type="button" class="btn" id="cRot"><span class="ti ti-rotate-clockwise"></span> 回転</button><button type="button" class="btn" id="cAll"><span class="ti ti-maximize"></span> 全体に戻す</button></div>'
       + '<div class="cbt"><button type="button" class="btn" id="cNo">やめる</button><button type="button" class="btn pri" id="cOk">決める</button></div>';
     document.body.appendChild(cropEl);
   }
   return new Promise(done => {
     // R：長方形の枠（表示の px）。Q：四隅（左上・右上・右下・左下、表示の px）。quad：四隅の形か
     let rot = it.rot || 0, R, Q, dw, dh, drag = null, quad = !!(it.cr && it.cr.q);
+    let ad = it.ad ? Object.assign({}, it.ad) : null, col = false, org = false, base = null;
     const full = () => [[0, 0], [dw, 0], [dw, dh], [0, dh]];
     const show = () => {
+      $('cTc').className = col ? '' : 'on'; $('cTa').className = col ? 'on' : ''; $('cAdj').style.display = col ? '' : 'none'; $('cMode').style.display = $('cTool').style.display = col ? 'none' : '';
+      if (col) { $('cBx').style.display = $('cQ').style.display = 'none'; return; }
       $('cT').textContent = quad ? '四隅を御朱印の紙の角に合わせてください。斜めに撮った写真をまっすぐに直します' : '四隅を引っぱって、御朱印の紙の部分に合わせてください';
       $('cMr').className = quad ? '' : 'on'; $('cMq').className = quad ? 'on' : '';
       $('cBx').style.display = quad ? 'none' : ''; $('cQ').style.display = quad ? '' : 'none';
@@ -1163,6 +1191,7 @@ function cropPhoto(it) {
       const cv = $('cCv'), pr = window.devicePixelRatio || 1; cv.width = dw * pr; cv.height = dh * pr; cv.style.width = dw + 'px'; cv.style.height = dh + 'px';
       const x = cv.getContext('2d'); x.setTransform(pr, 0, 0, pr, 0, 0); x.translate(dw / 2, dh / 2); x.rotate(rot * Math.PI / 180);
       x.drawImage(it.img, -it.img.width * s / 2, -it.img.height * s / 2, it.img.width * s, it.img.height * s);
+      if (!adNone(ad)) adjCanvas(cv, ad);
       $('cSt').style.width = dw + 'px'; $('cSt').style.height = dh + 'px';
       R = cr && !cr.q ? { x: cr.x * dw, y: cr.y * dh, w: cr.w * dw, h: cr.h * dh } : { x: 0, y: 0, w: dw, h: dh };
       Q = cr && cr.q ? cr.q.map(p => [p[0] * dw, p[1] * dh]) : full();
@@ -1173,7 +1202,7 @@ function cropPhoto(it) {
     const inQ = (px, py) => { let c = false; for (let i = 0, j = 3; i < 4; j = i++) { const [xi, yi] = Q[i], [xj, yj] = Q[j]; if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) c = !c; } return c; };
     // 押した場所に一番近い角をつかむ（44px 以内）。角の外側や写真のふちの外を押しても動かせるように、画面全体で受ける
     cropEl.onpointerdown = e => {
-      if (e.target.closest('button')) return;
+      if (col || e.target.closest('button')) return;
       const r = st.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
       const cs = quad ? { 0: Q[0], 1: Q[1], 2: Q[2], 3: Q[3] } : { tl: [R.x, R.y], tr: [R.x + R.w, R.y], bl: [R.x, R.y + R.h], br: [R.x + R.w, R.y + R.h] };
       let h = '', best = 44;
@@ -1204,17 +1233,39 @@ function cropPhoto(it) {
     // 形を切り替えるときは、今の枠をそのまま引きつぐ
     $('cMr').onclick = () => { if (!quad) return; const xs = Q.map(p => p[0]), ys = Q.map(p => p[1]); R = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }; quad = false; show(); };
     $('cMq').onclick = () => { if (quad) return; Q = [[R.x, R.y], [R.x + R.w, R.y], [R.x + R.w, R.y + R.h], [R.x, R.y + R.h]]; quad = true; show(); };
+    // 明るさ・色：切り抜いたあとの写真で見ながら直す
+    const paint = () => {
+      const cv = $('cCv'); cv.width = base.width; cv.height = base.height; cv.getContext('2d').drawImage(base, 0, 0);
+      if (!org && !adNone(ad)) adjCanvas(cv, ad);
+      $('cOrg').setAttribute('aria-pressed', org); $('cOrg').textContent = org ? '直したほうを見る' : '元の写真を見る';
+      $('cAdj').querySelectorAll('[data-ad]').forEach(i => { i.value = ad ? ad[i.dataset.ad] || 0 : 0; });
+      $('cOff').disabled = $('cOrg').disabled = adNone(ad);
+    };
+    $('cTa').onclick = () => {
+      if (col) return; const cr = getCr(); if (cr === false) return;
+      col = true; org = false; show(); $('cT').textContent = 'まず「おまかせで直す」を。足りなければ、つまみで合わせてください';
+      const cs = getComputedStyle(cropEl), sw = Math.min(innerWidth - 56, 420), sh = Math.max(150, innerHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 370), pr = Math.min(2, window.devicePixelRatio || 1);
+      const one = rawCanvas(it.img, rot, 1200, cr), s = Math.min(sw / one.width, sh / one.height); base = document.createElement('canvas'); base.width = Math.round(one.width * s * pr); base.height = Math.round(one.height * s * pr); base.getContext('2d').drawImage(one, 0, 0, base.width, base.height);
+      const W = one.width * s + 'px', H = one.height * s + 'px'; $('cCv').style.width = $('cSt').style.width = W; $('cCv').style.height = $('cSt').style.height = H;
+      paint();
+    };
+    $('cTc').onclick = () => { if (!col) return; const cr = getCr(), q0 = quad; col = false; draw(cr); quad = q0; if (quad && !(cr && cr.q)) Q = [[R.x, R.y], [R.x + R.w, R.y], [R.x + R.w, R.y + R.h], [R.x, R.y + R.h]]; show(); };
+    $('cAuto').onclick = () => { ad = autoAd(it.img, rot, getCr() || null); org = false; paint(); };
+    $('cOrg').onclick = () => { org = !org; paint(); };
+    $('cOff').onclick = () => { ad = null; org = false; paint(); };
+    $('cAdj').querySelectorAll('[data-ad]').forEach(i => i.oninput = () => { ad = Object.assign({ g: [1, 1, 1], b: 0, w: 0, k: 0 }, ad); ad[i.dataset.ad] = +i.value; org = false; paint(); });
     $('cRot').onclick = () => { rot = (rot + 90) % 360; draw(null); };
     $('cAll').onclick = () => { R = { x: 0, y: 0, w: dw, h: dh }; Q = full(); show(); };
     const end = v => { cropEl.classList.remove('on'); done(v); };
     $('cNo').onclick = () => end(false);
-    $('cOk').onclick = () => {
+    // 今の枠を、写真に対する割合に（全体なら null、狭すぎるときは false）
+    const getCr = () => {
       let cr;
       // 四隅がほぼ長方形のままなら、長方形の切り抜きとして扱う（直す計算をしない）
       const rectQ = Math.abs(Q[0][1] - Q[1][1]) < 2 && Math.abs(Q[3][1] - Q[2][1]) < 2 && Math.abs(Q[0][0] - Q[3][0]) < 2 && Math.abs(Q[1][0] - Q[2][0]) < 2;
       if (quad && !rectQ) {
         const xs = Q.map(p => p[0]), ys = Q.map(p => p[1]);
-        if (Math.max(...xs) - Math.min(...xs) < MIN || Math.max(...ys) - Math.min(...ys) < MIN) { toast('四隅をもう少し広げてください'); return; }
+        if (Math.max(...xs) - Math.min(...xs) < MIN || Math.max(...ys) - Math.min(...ys) < MIN) { toast('四隅をもう少し広げてください'); return false; }
         const r90 = rot % 180 !== 0, RW = r90 ? it.img.height : it.img.width, RH = r90 ? it.img.width : it.img.height;
         cr = quadCr(Q.map(p => [p[0] / dw, p[1] / dh]), RW, RH);
       } else {
@@ -1222,9 +1273,14 @@ function cropPhoto(it) {
         cr = { x: b.x / dw, y: b.y / dh, w: b.w / dw, h: b.h / dh };
         if (cr.x < 0.005 && cr.y < 0.005 && cr.w > 0.99 && cr.h > 0.99) cr = null;
       }
+      return cr;
+    };
+    $('cOk').onclick = () => {
+      const cr = getCr(); if (cr === false) return;
+      if (adNone(ad)) ad = null;
       const same = (a, b) => !a && !b || a && b && !a.q === !b.q && (a.q ? a.q.every((p, i) => Math.abs(p[0] - b.q[i][0]) < 0.002 && Math.abs(p[1] - b.q[i][1]) < 0.002) : ['x', 'y', 'w', 'h'].every(k => Math.abs(a[k] - b[k]) < 0.002));
-      if (rot === (it.rot || 0) && same(it.cr, cr)) { end(false); return; }
-      it.rot = rot; it.cr = cr; end(true);
+      if (rot === (it.rot || 0) && same(it.cr, cr) && JSON.stringify(it.ad || null) === JSON.stringify(ad)) { end(false); return; }
+      it.rot = rot; it.cr = cr; it.ad = ad; end(true);
     };
   });
 }
@@ -1232,7 +1288,7 @@ function cropPhoto(it) {
 async function cropItem(it) {
   await ensureImg(it);
   if (!(await cropPhoto(it))) return false;
-  it.up = null; it.prev = it.cr ? toJpeg(it.img, it.rot, 480, 0.8, it.cr) : null;
+  it.up = null; it.prev = it.cr || it.ad ? toJpeg(it.img, it.rot, 480, 0.8, it.cr, it.ad) : null;
   return true;
 }
 // 写真を大きく見る
@@ -1459,7 +1515,7 @@ function editG(id) {
   $('editBody').innerHTML = `<div class="ovh"><button class="ib" id="egBack" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt">御朱印を編集</div></div>
   <form class="fm" id="egForm" novalidate>
   <div class="src" style="margin:4px 0 0">${esc(s.n)}・${dmain(v.d)}</div>
-  <div class="gcard"><div><div class="ph" id="egPh"></div><button type="button" class="dirb" id="egCrop" style="width:100%;margin-top:6px"><span class="ti ti-crop"></span> 切り抜く</button><button type="button" class="dirb" id="egRot" style="width:100%;margin-top:6px"><span class="ti ti-rotate-clockwise"></span> 回転</button></div>
+  <div class="gcard"><div><div class="ph" id="egPh"></div><button type="button" class="dirb" id="egCrop" style="width:100%;margin-top:6px"><span class="ti ti-crop"></span> 切り抜く・明るさ</button><button type="button" class="dirb" id="egRot" style="width:100%;margin-top:6px"><span class="ti ti-rotate-clockwise"></span> 回転</button></div>
   <div><div style="font-size:13px;color:var(--mute)">写真を押すと差し替えられます</div><div style="font-size:13px;color:var(--mute);margin-top:10px">追加の写真</div><div class="exs" id="egEx"></div></div></div>
   <div class="g2"><div><label for="egB">御朱印帳</label><select id="egB">${B.map(b => `<option value="${esc(b.id)}"${b.id === g.b ? ' selected' : ''}>${esc(b.n)}${b.st === '満帳' ? '（満帳）' : ''}</option>`).join('')}</select></div><div><label for="egP">ページ</label><input id="egP" type="number" min="1" inputmode="numeric" value="${g.p}"></div></div>
   <div class="src" id="egPN"></div>
@@ -1684,19 +1740,20 @@ function editMode(on, nophoto) {
 function noPhotoForm(sid) {
   resetAdd(); AF.rows = []; AF.nophoto = true; editMode(true, true);
   if (sid || BK.preset) pickSaved(sid || BK.preset);
+  if (BK.preset && BK.presetD) $('aDate').value = BK.presetD;
   BK.preset = null; renderAdd(); window.scrollTo(0, 0);
 }
 // 寺社のページの「参拝を記録する」：その寺社で記録を始める（選んだ写真はまとめて1回の参拝にする）
-function recordAt(id) {
+function recordAt(id, d) {
   $('ovShrine').classList.remove('on'); curSh = null;
-  BK.preset = id; resetAdd(); go('add');
+  BK.preset = id; BK.presetD = d || ''; resetAdd(); go('add');
 }
 // 参拝を直す：記録するときと同じ画面に、今の中身を入れて開く。終わったら元の画面へ戻る
 function curTab() { return scr.find(k => $('s-' + k).classList.contains('on')) || 'home'; }
 function editVisit(vid) {
   const v = (D ? D.visits : []).find(x => x.id === vid); if (!v) return;
   const back = { tab: curTab(), sh: $('ovShrine').classList.contains('on') ? curSh : null, g: $('ovG').classList.contains('on') ? curG : null,
-    under: OVO.map(o => o.id).filter(k => ['ovFind', 'ovRj', 'ovDay', 'ovDays', 'ovYear'].includes(k)) };
+    under: OVO.map(o => o.id).filter(k => ['ovFind', 'ovRj', 'ovDay', 'ovDays', 'ovYear', 'ovCal', 'ovPlans', 'ovPlan'].includes(k)) };
   ['ovShrine', 'ovG'].forEach(id => $(id).classList.remove('on'));
   AF = { edit: vid, back, pick: null, ph: (v.ph || []).map(oldItem),
     rows: (v.g || []).map(g => ({ id: g.id, b: g.b, p: g.p, two: !!g.two, fee: g.fee, m: g.m || '', fav: !!g.fav, img: g.img ? oldItem(g.img) : null, ex: (g.ex || []).map(oldItem) })) };
@@ -1738,7 +1795,7 @@ function bookOpts(sel) {
 }
 function renderRows() {
   $('noG').hidden = !AF.rows.length;
-  $('gList').innerHTML = AF.rows.length ? AF.rows.map((r, k) => `<div class="gcard"><div><div class="ph">${r.img ? phImg(r.img, '選んだ御朱印の写真') : '<span class="ti ti-camera"></span>'}<input type="file" accept="image/*" data-gi="${k}" aria-label="御朱印の写真を選ぶ"></div>${r.img ? `<button type="button" class="dirb" data-crop="${k}" style="width:100%;margin-top:6px"><span class="ti ti-crop"></span> 切り抜く</button><button type="button" class="dirb" data-rot="${k}" style="width:100%;margin-top:6px"><span class="ti ti-rotate-clockwise"></span> 回転</button>` : ''}</div>
+  $('gList').innerHTML = AF.rows.length ? AF.rows.map((r, k) => `<div class="gcard"><div><div class="ph">${r.img ? phImg(r.img, '選んだ御朱印の写真') : '<span class="ti ti-camera"></span>'}<input type="file" accept="image/*" data-gi="${k}" aria-label="御朱印の写真を選ぶ"></div>${r.img ? `<button type="button" class="dirb" data-crop="${k}" style="width:100%;margin-top:6px"><span class="ti ti-crop"></span> 切り抜く・明るさ</button><button type="button" class="dirb" data-rot="${k}" style="width:100%;margin-top:6px"><span class="ti ti-rotate-clockwise"></span> 回転</button>` : ''}</div>
     <div><div class="g2"><div><label for="gb${k}" style="margin-top:0">御朱印帳</label><select id="gb${k}" data-gb="${k}">${D && D.books.length ? '' : '<option value="">（まだありません）</option>'}${bookOpts(r.b)}</select></div><div><label for="gp${k}" style="margin-top:0">ページ</label><input id="gp${k}" type="number" min="1" inputmode="numeric" value="${r.p}" data-gp="${k}"></div></div>
     <label class="ckb" style="margin-top:6px"><input type="checkbox" data-g2="${k}"${r.two ? ' checked' : ''}> 見開き（2ページ分。次のページも使う）</label>
     <label for="gf${k}">初穂料（円）</label><input id="gf${k}" type="number" min="0" step="100" inputmode="numeric" value="${r.fee}" data-gf="${k}">
@@ -1997,7 +2054,7 @@ async function bulkAdd(files, into) {
     BK.preset = null;
   } else if (BK.preset && shById(BK.preset)) {   // 寺社のページから：選んだ写真は全部その寺社の1回の参拝
     const sh = add.find(p => p.shot), here = add.find(p => p.lat != null) || {};
-    if (add.length) gs.push({ ids: add.map(p => p.id), shot: sh ? sh.shot : '', lat: here.lat, lon: here.lon, sh: { id: BK.preset }, src: 'saved', d: sh ? sh.shot : today(), cands: null, ui: newUi() });
+    if (add.length) gs.push({ ids: add.map(p => p.id), shot: sh ? sh.shot : '', lat: here.lat, lon: here.lon, sh: { id: BK.preset }, src: 'saved', d: sh ? sh.shot : BK.presetD || today(), cands: null, ui: newUi() });
     BK.preset = null;
   } else (days => add.forEach(p => {
     // 同じ参拝：撮影日が同じで、場所がわからないか 300m 以内。撮影日のない写真は、撮影日のない一番新しいカードへ
@@ -2049,7 +2106,7 @@ async function findNear(g) {
 }
 
 // 切り抜いた写真の小さい写真を、今の向きで作り直す
-function reThumb(p) { loadImg(p.blob).then(im => { p.th = toJpeg(im, p.rot, 240, 0.7, p.cr); if (im.close) im.close(); bkStore(); rerender(); }).catch(() => { }); }
+function reThumb(p) { loadImg(p.blob).then(im => { p.th = toJpeg(im, p.rot, 240, 0.7, p.cr, p.ad); if (im.close) im.close(); bkStore(); rerender(); }).catch(() => { }); }
 function bulkThumb(p) {
   return `<button type="button" data-bsel="${p.id}" class="${BK.sel === p.id ? 'sel' : ''}" aria-label="写真${BK.sel === p.id ? '（選択中）' : ''}"><img src="${p.th}" alt=""${rotStyle(p.thr ? 0 : p.rot)}>${p.lat != null ? '<span class="lc" title="場所のわかる写真" aria-label="場所のわかる写真"><span class="ti ti-map-pin"></span></span>' : ''}${p.kind === 'ph' ? '<span class="lc" style="left:2px;right:auto">境内</span>' : p.two ? '<span class="lc" style="left:2px;right:auto">見開き</span>' : ''}</button>`;
 }
@@ -2108,7 +2165,7 @@ function cardHtml(g, gi) {
   return `<div class="bcard${need ? ' need' : ''}">
   <div class="bhead"><span>${BK.gs.length > 1 ? '参拝 ' + (gi + 1) + '・' : ''}御朱印 ${nG}体${nP ? '・境内などの写真 ' + nP + '枚' : ''}</span>${need ? '<span class="need-tag">要確認</span>' : '<span class="ok-tag">OK</span>'}</div>
   <div class="bth">${g.ids.map(id => bulkThumb(bkPh(id))).join('')}<label class="badd" aria-label="この参拝に写真を追加"><span class="ti ti-plus"></span><small>追加</small><input type="file" accept="image/*" multiple data-badd="${gi}"></label></div>
-  ${sp ? `<div class="bact"><button type="button" class="dirb" data-bcrop="1"><span class="ti ti-crop"></span> 切り抜く</button><button type="button" class="dirb" data-brot="1"><span class="ti ti-rotate-clockwise"></span> 回転</button><button type="button" class="dirb" data-bkind="1"><span class="ti ti-${isG(sp) ? 'photo' : 'stamp'}"></span> ${isG(sp) ? '境内などの写真にする' : '御朱印にする'}</button>${isG(sp) ? `<button type="button" class="dirb" data-btwo="1"><span class="ti ti-book-2"></span> ${sp.two ? '見開きをやめる（1ページ）' : '見開きにする（2ページ分）'}</button>` : ''}${g.ids.length > 1 ? '<button type="button" class="dirb" data-bout="1"><span class="ti ti-arrows-split"></span> 別の参拝に分ける</button>' : ''}<button type="button" class="dirb" data-bdel="1"><span class="ti ti-x"></span> この写真を外す</button></div>` : ''}
+  ${sp ? `<div class="bact"><button type="button" class="dirb" data-bcrop="1"><span class="ti ti-crop"></span> 切り抜く・明るさ</button><button type="button" class="dirb" data-brot="1"><span class="ti ti-rotate-clockwise"></span> 回転</button><button type="button" class="dirb" data-bkind="1"><span class="ti ti-${isG(sp) ? 'photo' : 'rubber-stamp'}"></span> ${isG(sp) ? '境内などの写真にする' : '御朱印にする'}</button>${isG(sp) ? `<button type="button" class="dirb" data-btwo="1"><span class="ti ti-book-2"></span> ${sp.two ? '見開きをやめる（1ページ）' : '見開きにする（2ページ分）'}</button>` : ''}${g.ids.length > 1 ? '<button type="button" class="dirb" data-bout="1"><span class="ti ti-arrows-split"></span> 別の参拝に分ける</button>' : ''}<button type="button" class="dirb" data-bdel="1"><span class="ti ti-x"></span> この写真を外す</button></div>` : ''}
   <label style="display:block;font-size:12px;color:var(--mute);margin-top:8px">寺社${u.near ? '（近くの寺社を探しています…）' : g.cands && g.cands.length ? (g.sh ? '（近くの寺社）' : '（近くの寺社から、御朱印を受けた所を選んでください）') : ''}</label>
   ${cands}${shBox}
   <label style="display:block;font-size:12px;color:var(--mute);margin-top:10px" for="bd${gi}">参拝日</label>
@@ -2134,7 +2191,7 @@ function renderBulk() {
   const pick = (id, label, pri) => `<label class="btn${pri ? ' pri' : ''}" style="display:flex;gap:8px;align-items:center;justify-content:center;position:relative;overflow:hidden${pri ? ';padding:16px;font-size:16px' : ''}"><span class="ti ti-camera-plus"></span> ${label}<input type="file" accept="image/*" multiple id="${id}" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label>`;
   const H = `<div style="display:flex;align-items:center;gap:8px;margin-top:6px"><h2 style="margin:0;flex:1">参拝を記録する</h2>${BK.gs.length && !BK.saving ? '<button type="button" class="dirb" id="bkDrop">やめる</button>' : ''}</div>`;
   if (!BK.gs.length) {
-    $('bulkBody').innerHTML = H + `<div class="miss" style="text-align:center;padding:24px 16px;margin-top:12px"><span class="ti ti-stamp" style="font-size:34px;color:var(--acc)"></span>
+    $('bulkBody').innerHTML = H + `<div class="miss" style="text-align:center;padding:24px 16px;margin-top:12px"><span class="ti ti-rubber-stamp" style="font-size:34px;color:var(--acc)"></span>
     ${BK.preset && shById(BK.preset) ? `<p style="margin:8px 0 14px"><b>${esc(shById(BK.preset).n)}</b> の参拝を記録します。<br>御朱印の写真を撮るか、選んでください（何枚でも1回の参拝になります）。<br><button type="button" class="lnk" id="bkUnpre">ほかの寺社にする</button></p>` : '<p style="margin:8px 0 14px">御朱印の写真を撮るか、選んでください。<br>1枚でも何十枚でも、撮影日と場所から参拝ごとにまとめます。</p>'}
     ${pick('bkFiles', '御朱印の写真を撮る・選ぶ', true)}<div class="note" id="bkLoad" style="margin-top:10px"></div></div>
     <button type="button" class="lnk" id="bkNoPh" style="width:100%;margin-top:6px">参拝だけ記録する（写真なし）</button>
@@ -2144,7 +2201,8 @@ function renderBulk() {
     const n = ok.reduce((a, g) => a + g.ids.filter(id => isG(bkPh(id))).length, 0);
     const b = bookById(BK.book), fp = b ? freePages(b.id) : [];
     $('bulkBody').innerHTML = H + `${BK.gs.length > 1 ? `<div class="miss" style="border-style:solid;margin-top:8px;padding:10px 12px"><p style="font-size:14px;margin:0">写真 ${BK.ph.length}枚を、撮影日と場所から <b>${BK.gs.length}回の参拝</b>に分けました。</p>${BK.saving ? '' : '<button type="button" class="btn" id="bkAll" style="width:100%;margin-top:8px"><span class="ti ti-arrows-join"></span> 全部を1回の参拝にまとめる</button>'}</div>` : ''}
-    <p class="note" style="margin-top:4px">寺社と参拝日を確かめてください。写真を押すと、切り抜き・回転や、見開き・境内などの写真への切り替えができます（横長の写真は最初から見開きです）。</p>
+    <p class="note" style="margin-top:4px">寺社と参拝日を確かめてください。写真を押すと、切り抜き・明るさ・回転や、見開き・境内などの写真への切り替えができます（横長の写真は最初から見開きです）。</p>
+    ${autoBtn()}
     ${BK.gs.map(cardHtml).join('')}
     <div style="margin-top:12px">${pick('bkMore', 'ほかの参拝の写真を追加', false)}<p class="note" style="margin:6px 0 0">同じ参拝の写真は、カードの「＋追加」から。ここから追加した写真も、撮影日が同じなら同じ参拝にまとめます。</p><span class="note" id="bkLoad" style="display:block;margin-top:6px"></span></div>
     <div class="bulkbar">
@@ -2165,8 +2223,18 @@ function renderBulk() {
     if (a.lat == null) { const l = G.find(g => g.lat != null); if (l) { a.lat = l.lat; a.lon = l.lon; } }
     BK.gs = [a]; BK.sel = null; bkStore(); renderBulk(); toast('1回の参拝にまとめました。寺社と参拝日を確かめてください');
   };
+  if ($('bkAuto')) $('bkAuto').onclick = autoAll;
   if ($('bkUnpre')) $('bkUnpre').onclick = () => { BK.preset = null; renderBulk(); };
   [$('bkFiles'), $('bkMore')].forEach(el => { if (el) el.onchange = e => { bulkAdd([...e.target.files]); e.target.value = ''; }; });
+}
+// 選んだ御朱印の写真を、まとめておまかせで明るさ・色を直す（境内などの写真はそのまま）
+const autoPh = () => BK.gs.flatMap(g => g.ids.map(bkPh)).filter(isG);
+const autoBtn = () => { const L = autoPh(); if (!L.length || BK.saving) return ''; const on = L.every(p => p.ad); return `<button type="button" class="dirb" id="bkAuto" style="margin:6px 0 2px"><span class="ti ti-${on ? 'arrow-back-up' : 'sparkles'}"></span> ${on ? '明るさ・色を元に戻す' : '御朱印の写真の明るさ・色をおまかせで直す' + (L.length > 1 ? '（' + L.length + '枚）' : '')}</button>`; };
+async function autoAll() {
+  const L = autoPh(), on = L.every(p => p.ad), b = $('bkAuto'); b.disabled = true; b.textContent = '写真を直しています…';
+  try { for (const p of L) { if (!on && p.ad) continue; const im = await loadImg(p.blob); p.ad = on ? null : autoAd(im, p.rot, p.cr); p.up = null; p.th = toJpeg(im, p.rot, 240, 0.7, p.cr, p.ad); p.thr = true; p.w = im.width; p.h = im.height; if (im.close) im.close(); } }
+  catch (e) { toast(msgOf(e)); }
+  bkStore(); rerender(); toast(on ? '元の明るさ・色に戻しました' : '明るさ・色を直しました');
 }
 async function bSearch(gi) {
   const g = BK.gs[gi], q = $('bq' + gi).value.trim(); g.ui.q = q;
@@ -2223,8 +2291,8 @@ $('bulkBody').addEventListener('click', e => {
   else if (d.bcrop) {
     const p = bkPh(BK.sel);
     loadImg(p.blob).then(async im => {
-      const it = { img: im, rot: p.rot, cr: p.cr };
-      if (await cropPhoto(it)) { p.rot = it.rot; p.cr = it.cr; p.up = null; p.th = toJpeg(im, p.rot, 240, 0.7, p.cr); p.thr = true; p.w = im.width; p.h = im.height; autoTwo(p); bkStore(); rerender(); }
+      const it = { img: im, rot: p.rot, cr: p.cr, ad: p.ad };
+      if (await cropPhoto(it)) { p.rot = it.rot; p.cr = it.cr; p.ad = it.ad; p.up = null; p.th = toJpeg(im, p.rot, 240, 0.7, p.cr, p.ad); p.thr = true; p.w = im.width; p.h = im.height; autoTwo(p); bkStore(); rerender(); }
       if (im.close) im.close();
     }).catch(x => toast(msgOf(x)));
     return;
@@ -2273,7 +2341,7 @@ async function bulkSave() {
       const gg = [], ph = [], fee = g.fee != null && g.fee !== '' ? Math.round(+g.fee) || 0 : D.prefs && D.prefs.fee ? +D.prefs.fee : 500;
       for (const id of g.ids) {
         const p = bkPh(id);
-        if (!p.up) { lb('写真を送っています'); const it = { img: await loadImg(p.blob), rot: p.rot, cr: p.cr }; try { p.up = await upload(it); } finally { if (it.img.close) it.img.close(); } bkStore(); }
+        if (!p.up) { lb('写真を送っています'); const it = { img: await loadImg(p.blob), rot: p.rot, cr: p.cr, ad: p.ad }; try { p.up = await upload(it); } finally { if (it.img.close) it.img.close(); } bkStore(); }
         if (isG(p)) gg.push({ b: b.id, p: plan.get(p.id), two: !!p.two, fee, img: p.up, ex: [] }); else ph.push(p.up);
       }
       lb('記録を保存しています');
@@ -2297,6 +2365,7 @@ async function bulkSave() {
   renderAll();
   if (!BK.gs.length) { renderBulk(); if (n) { const fv = D.visits.find(v => v.id === firstV), p0 = fv && fv.g[0] ? fv.g[0].p : fp[0]; go('book'); openBook(b.id, p0 - 1); } else go('home'); }
   else rerender();
+  if (full.length && !BK.gs.length) ask('「' + b.n + '」が満帳になりました。おめでとうございます。この帳の御朱印を全部並べた、1枚の画像を作りますか？（あとから御朱印帳の画面でも作れます）', '画像を作る', () => openOut(b.id, 'img'), true);
   toast(saved + '回の参拝（御朱印 ' + n + '体）を保存しました' + (BK.gs.length ? '。要確認 ' + BK.gs.length + '件は下書きに残っています' : '') + (ms.length ? '。' + ms.join('・') + '、おめでとうございます' : '') + (rp.prog.length ? '。' + rp.prog.join('・') : ''));
 }
 DRAFT.get().then(x => { if (x && Array.isArray(x.gs) && x.gs.length) { BK = { ph: x.ph || [], gs: x.gs.map(g => Object.assign(g, { ui: newUi() })), book: x.book || '', sel: null, saving: false, retry: !!x.retry }; if ($('s-add').classList.contains('on')) rerender(); } renderDraft(); });
@@ -2305,7 +2374,7 @@ DRAFT.get().then(x => { if (x && Array.isArray(x.gs) && x.gs.length) { BK = { ph
 function showKey(msg) {
   $('keyErr').textContent = msg || '';
   $('keyIos').hidden = !isIOS || !!(matchMedia('(display-mode: standalone)').matches || navigator.standalone);
-  ['ovSet', 'ovBook', 'ovWel', 'ovShrine', 'ovWish', 'ovG', 'ovEdit', 'ovSort', 'ovPick', 'ovYear', 'ovRj'].forEach(id => $(id).classList.remove('on'));
+  ['ovSet', 'ovBook', 'ovWel', 'ovShrine', 'ovWish', 'ovG', 'ovEdit', 'ovSort', 'ovPick', 'ovYear', 'ovRj', 'ovPlans', 'ovPlan', 'ovPform', 'ovCal', 'ovOut'].forEach(id => $(id).classList.remove('on'));
   $('ovKey').classList.add('on'); window.scrollTo(0, 0);
   setTimeout(() => { try { $('keyIn').focus(); } catch (e) { } }, 60);
 }
@@ -2960,6 +3029,7 @@ function gmapUrl(pts) {
   return 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(ll(o)) + '&destination=' + encodeURIComponent(ll(dst)) + (w.length ? '&waypoints=' + encodeURIComponent(w.map(ll).join('|')) : '') + '&travelmode=' + RT.mode;
 }
 function openRoute() {
+  RT.plan = null;
   RT.step = 'pick'; RT.sel = new Set(); $('ovRoute').classList.add('on'); renderRoute();
 }
 function renderRoute() {
@@ -2996,15 +3066,411 @@ function renderRoute() {
     + (RT.mode === 'transit' ? '<p class="note">電車のときは、地図アプリが経由地を使えないので、「経路」で1区間ずつ開きます。</p>'
       : chunks.map((c, i) => '<a class="btn pri" style="display:block;width:100%;margin-top:8px;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="' + esc(gmapUrl(c)) + '"><span class="ti ti-map-2"></span> Google マップで開く' + (chunks.length > 1 ? '（' + (here ? Math.max(1, i * 10) : i * 10 + 1) + '〜' + Math.min(S.length, here ? i * 10 + 10 : i * 10 + 11) + 'か所目）' : '') + '</a>').join('')
         + '<p class="note">Google マップのアプリが入っていないと、経由地は3か所までになることがあります。</p>')
-    + '<button type="button" class="btn" id="rtRe" style="width:100%;margin-top:8px">選び直す</button>';
+    + (RT.plan ? '<button type="button" class="btn" id="rtNear" style="width:100%;margin-top:8px"><span class="ti ti-route"></span> 近い順に並べ直す</button><button type="button" class="btn" id="rtKeep" style="width:100%;margin-top:8px">この順番を予定に保存</button>' : '<button type="button" class="btn" id="rtRe" style="width:100%;margin-top:8px">選び直す</button>');
   numMap($('rtMap'), P.map(p => p.me ? p : Object.assign({}, p, { no: S.indexOf(p) + 1 })), true);
-  $('rtBack').onclick = () => { RT.step = 'pick'; renderRoute(); };
-  $('rtRe').onclick = () => { RT.step = 'pick'; renderRoute(); };
+  $('rtBack').onclick = () => { if (RT.plan) { $('ovRoute').classList.remove('on'); return; } RT.step = 'pick'; renderRoute(); };
+  if (RT.plan) {
+    $('rtNear').onclick = () => { RT.order = routeOrder(S, here); renderRoute(); };
+    $('rtKeep').onclick = async e => {
+      const p = planById(RT.plan), b = e.currentTarget; if (!p) return; b.disabled = true;
+      // 位置のわからない寺社は最後に残す
+      const o = S.map(x => x.key); p.s.forEach(x => { if (!o.includes(x)) o.push(x); });
+      try { const r = await call('savePlan', Object.assign({}, p, { s: o })); D = r.data; cache(); $('ovRoute').classList.remove('on'); renderAll(); toast('回る順番を保存しました'); }
+      catch (x) { b.disabled = false; if (x.message !== 'AUTH') toast(msgOf(x)); }
+    };
+  } else $('rtRe').onclick = () => { RT.step = 'pick'; renderRoute(); };
   $('rtMode').onclick = e => { const b = e.target.closest('[data-rm]'); if (b && b.dataset.rm !== RT.mode) { RT.mode = b.dataset.rm; renderRoute(); } };
   B.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const [i, d] = b.dataset.mv.split(':').map(Number), j = i + d; [S[i], S[j]] = [S[j], S[i]]; renderRoute(); });
   B.querySelectorAll('[data-leg]').forEach(b => b.onclick = () => { const i = +b.dataset.leg; window.open(gmapUrl([i ? S[i - 1] : here, S[i]]), '_blank', 'noopener'); });
 }
 $('routeBtn').onclick = () => openRoute();
+
+/* ---- 公式 SNS のリンク ---- */
+// 入れた文字を Instagram・X の URL に（@名前 でもよい）。空なら ''、違うものは null
+function snsUrl(k, v) {
+  v = String(v || '').trim(); if (!v) return '';
+  const m = k === 'ig' ? /^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([\w.]{1,30})\/?(?:[?#].*)?$/i.exec(v) || /^@?([\w.]{1,30})$/.exec(v) : /^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com\/(\w{1,15})\/?(?:[?#].*)?$/i.exec(v) || /^@?(\w{1,15})$/.exec(v);
+  return m ? (k === 'ig' ? 'https://www.instagram.com/' + m[1] + '/' : 'https://x.com/' + m[1]) : null;
+}
+const extA = (u, icon, t) => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:inherit"><span class="ti ti-${icon}"></span> ${t}</a>`;
+const linksHtml = s => `<div class="lks">${s.hp ? extA(s.hp, 'world', 'ホームページ') : ''}${s.ig ? extA(s.ig, 'brand-instagram', 'Instagram') : ''}${s.tw ? extA(s.tw, 'brand-x', 'X') : ''}${extA('https://x.com/search?q=' + encodeURIComponent(s.n + ' 御朱印') + '&f=live', 'search', 'X で「御朱印」を検索')}</div>`;
+const linkFields = (s, p) => `<label for="${p}Hp">ホームページ（なくても可）</label><input id="${p}Hp" type="url" inputmode="url" value="${esc(s.hp || '')}" placeholder="https://（ホームページの URL）">
+  <label for="${p}Ig">Instagram（なくても可）</label><input id="${p}Ig" inputmode="url" autocapitalize="off" value="${esc(s.ig || '')}" placeholder="URL か @名前">
+  <label for="${p}Tw">X（なくても可）</label><input id="${p}Tw" inputmode="url" autocapitalize="off" value="${esc(s.tw || '')}" placeholder="URL か @名前">`;
+// 入力を読む。間違いがあれば {err, id}
+function readLinks(p) {
+  const hp = okUrl($(p + 'Hp').value), ig = snsUrl('ig', $(p + 'Ig').value), tw = snsUrl('tw', $(p + 'Tw').value);
+  if (hp === null) return { err: 'ホームページの URL を確かめてください（https:// から）', id: p + 'Hp' };
+  if (ig === null) return { err: 'Instagram の URL か @名前を確かめてください', id: p + 'Ig' };
+  if (tw === null) return { err: 'X の URL か @名前を確かめてください', id: p + 'Tw' };
+  return { hp, ig, tw };
+}
+// 空いている欄だけを、OpenStreetMap と Wikidata から探して入れる
+async function findLinks(s, p, btn) {
+  btn.disabled = true;
+  try {
+    const r = await call('shrineDetail', { n: s.n, k: s.k, p: s.p, a: s.a, lat: s.lat, lon: s.lon, osm: s.osm, qid: s.qid });
+    let n = 0; [['Hp', 'hp'], ['Ig', 'ig'], ['Tw', 'tw']].forEach(([f, k]) => { const e = $(p + f); if (e && !e.value.trim() && r[k]) { e.value = r[k]; n++; } });
+    toast(n ? n + '件見つかりました。確かめてから保存してください' : '新しいリンクは見つかりませんでした');
+  } catch (e) { if (e.message !== 'AUTH') toast(msgOf(e)); }
+  finally { btn.disabled = false; }
+}
+
+/* ---- 参拝の予定（data.json の plans） ---- */
+const PLANS = () => (D && D.plans) || [];
+const planById = id => PLANS().find(p => p.id === id);
+const planSh = p => p.s.map(shById).filter(Boolean);
+const planNm = p => p.n || planSh(p).slice(0, 2).map(s => shortName(s.n)).join('・') + (planSh(p).length > 2 ? ' ほか' : '') || '参拝の予定';
+const addDays = (d, n) => { const [y, m, dd] = d.split('-').map(Number), t = new Date(y, m - 1, dd + n); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+const daysTo = d => { const f = x => { const [y, m, dd] = x.split('-').map(Number); return Date.UTC(y, m - 1, dd); }; return Math.round((f(d) - f(today())) / 864e5); };
+const mdw = d => { const [, m, dd] = d.split('-').map(Number); return m + '月' + dd + '日（' + wdayOf(d) + '）'; };
+const planWhen = p => !p.d ? '日にちは未定' : daysTo(p.d) === 0 ? '今日' : daysTo(p.d) === 1 ? '明日' : daysTo(p.d) > 0 ? 'あと' + daysTo(p.d) + '日' : '終わった予定';
+const planDone = (p, sid) => p.d && D.visits.some(v => v.s === sid && v.d === p.d);
+// 天気の予報（Open-Meteo。16日先まで。無料・登録なし）
+const FCW = [[0, '快晴'], [1, '晴れ'], [2, '晴れ時々くもり'], [3, 'くもり'], [48, '霧'], [57, '霧雨'], [67, '雨'], [77, '雪'], [82, 'にわか雨'], [86, 'にわか雪'], [99, '雷雨']], FC = {};
+async function forecast(p) {
+  const s = planSh(p).find(x => x.lat != null), n = p.d ? daysTo(p.d) : -1;
+  if (!s || n < 0) return '';
+  if (n > 15) return '天気の予報は、16日前から出ます';
+  const k = p.d + '|' + s.lat.toFixed(2) + ',' + s.lon.toFixed(2);
+  if (FC[k] && Date.now() - FC[k].at < 36e5) return FC[k].t;
+  try {
+    const j = await (await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + s.lat.toFixed(3) + '&longitude=' + s.lon.toFixed(3) + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FTokyo&start_date=' + p.d + '&end_date=' + p.d)).json(), q = j.daily;
+    if (!q || q.weather_code[0] == null) return '天気の予報はまだありません';
+    const w = FCW.find(x => q.weather_code[0] <= x[0]), r = q.precipitation_probability_max && q.precipitation_probability_max[0];
+    const t = '予報：' + (w ? w[1] : '') + ' ' + Math.round(q.temperature_2m_max[0]) + '°/' + Math.round(q.temperature_2m_min[0]) + '°' + (r != null ? '・降水 ' + r + '%' : '');
+    FC[k] = { at: Date.now(), t }; return t;
+  } catch (e) { return '天気の予報を読めませんでした'; }
+}
+const planSub = p => (p.d ? mdw(p.d) + '・' : '') + planSh(p).length + 'か所';
+// ホーム：次の予定と、予定・カレンダーへの入口
+function planHome() {
+  const L = PLANS().filter(p => p.d && p.d >= today()).sort((a, b) => a.d < b.d ? -1 : 1), p = L[0], k = p && KY(p.d);
+  return (p ? `<button type="button" class="dayb plc" data-plan="${esc(p.id)}"><span class="ti ti-flag"></span><span><small class="plw">${daysTo(p.d) === 0 ? '今日の予定' : '次の予定・' + planWhen(p)}</small><b>${esc(planNm(p))}</b><small>${planSub(p)}${k ? '・' + k.rk : ''}</small><small data-fc="${esc(p.id)}"></small></span><span class="ti ti-chevron-right"></span></button>` : '')
+    + `<div class="kvs" style="margin-top:12px"><button type="button" class="btn" data-open="cal"><span class="ti ti-calendar"></span> カレンダー</button><button type="button" class="btn" data-open="plans"><span class="ti ti-flag"></span> 参拝の予定${PLANS().length ? '' : 'を作る'}</button></div>`;
+}
+function fillFc(root) { root.querySelectorAll('[data-fc]').forEach(async e => { const p = planById(e.dataset.fc); if (!p) return; const t = await forecast(p); if (e.isConnected) e.textContent = t; }); }
+$('homeBody').addEventListener('click', e => {
+  const p = e.target.closest('[data-plan]'); if (p) { openPlan(p.dataset.plan); return; }
+  const o = e.target.closest('[data-open]'); if (o) { if (o.dataset.open === 'cal') openCal(); else if (PLANS().length) openPlans(); else openPlanForm(null); }
+});
+const ovHead = (id, t, right) => `<div class="ovh"><button class="ib" id="${id}" aria-label="戻る"><span class="ti ti-chevron-left"></span></button><div class="ovt" style="flex:1">${t}</div>${right || ''}</div>`;
+const showOv = (id, keep, y) => { if (!keep) $(id).classList.remove('on'); $(id).classList.add('on'); $(id).scrollTop = keep ? y : 0; };
+function openPlans(keep) {
+  const y = $('ovPlans').scrollTop, t = today(), P = PLANS();
+  const up = P.filter(p => p.d && p.d >= t).sort((a, b) => a.d < b.d ? -1 : 1), un = P.filter(p => !p.d), old = P.filter(p => p.d && p.d < t).sort((a, b) => a.d < b.d ? 1 : -1);
+  const row = p => `<div class="row" data-plan="${esc(p.id)}" role="button" tabindex="0"><div class="tx"><div class="t1">${esc(planNm(p))}</div><div class="t2">${planSub(p)}</div></div><span class="tag" style="background:var(--surf);color:var(--mute)">${planWhen(p)}</span></div>`;
+  const sec = (h, L) => L.length ? `<h2>${h} <small>${L.length}件</small></h2>` + L.map(row).join('') : '';
+  $('plansBody').innerHTML = ovHead('plsBack', '参拝の予定') + '<button type="button" class="btn pri" id="plsNew" style="width:100%"><span class="ti ti-plus"></span> 予定を作る</button>'
+    + (P.length ? sec('これから', up) + sec('日にちは未定', un) + sec('終わった予定', old) : '<p class="note">まだありません。行く日と寺社を決めておくと、天気の予報や回る順番をまとめて見られます。</p>');
+  showOv('ovPlans', keep, y);
+  $('plsBack').onclick = () => $('ovPlans').classList.remove('on');
+  $('plsNew').onclick = () => openPlanForm(null);
+  $('plansBody').querySelectorAll('[data-plan]').forEach(r => { r.onclick = () => openPlan(r.dataset.plan); r.onkeydown = e => { if (e.key === 'Enter') openPlan(r.dataset.plan); }; });
+}
+let curPlan = null;
+function openPlan(id, keep) {
+  const p = planById(id); if (!p) { $('ovPlan').classList.remove('on'); return; }
+  const y = $('ovPlan').scrollTop, S = planSh(p), can = !p.d || p.d <= today(); curPlan = id;
+  const pts = S.map((s, i) => ({ s, i })).filter(x => x.s.lat != null).map(x => ({ lat: x.s.lat, lon: x.s.lon, no: x.i + 1 }));
+  $('planBody').innerHTML = ovHead('plBack', '参拝の予定', '<button type="button" class="dirb" id="plEdit"><span class="ti ti-pencil"></span> 編集</button>')
+    + `<div class="plw" style="font-size:13px">${planWhen(p)}</div><div style="font-family:var(--tf);font-size:24px;line-height:1.25">${esc(planNm(p))}</div>`
+    + (p.d ? `<div style="font-size:14px;color:var(--mute);margin-top:4px">${wdate(p.d)}（${wdayOf(p.d)}）</div>${koyoTags(p.d)}<div class="fcl" data-fc="${esc(id)}"></div>` : '<p class="note" style="margin:4px 0 0">「編集」で日にちを決めると、天気の予報と暦が出ます。</p>')
+    + '<div class="daymap" id="planMap"></div>'
+    + S.map((s, i) => `<div class="rtrow"><span class="dnum">${i + 1}</span><div class="tx" data-psh="${esc(s.id)}" role="button" tabindex="0"><div class="t1">${esc(s.n)}</div><div class="t2">${esc(placeLb(s) || '場所はわかりません')}</div></div>${planDone(p, s.id) ? '<span class="ok-tag">記録済み</span>' : can ? `<button type="button" class="dirb" data-prec="${esc(s.id)}">記録する</button>` : ''}</div>`).join('')
+    + (p.m ? `<p style="white-space:pre-wrap;font-size:14px;margin:12px 0 0">${esc(p.m)}</p>` : '')
+    + (pts.length ? `<button type="button" class="btn pri" id="plRoute" style="width:100%;margin-top:16px"><span class="ti ti-route"></span> ${pts.length > 1 ? '回る順番・地図アプリで開く' : '地図アプリで経路を開く'}</button>` : '')
+    + (p.d && p.d >= today() ? '<button type="button" class="btn" id="plIcs" style="width:100%;margin-top:8px"><span class="ti ti-calendar-plus"></span> 端末のカレンダーに入れる</button><p class="note">カレンダーに入れておくと、前の日の夕方6時に通知が出ます。</p>' : '')
+    + '<button type="button" class="btn dng" id="plDel" style="width:100%;margin-top:14px"><span class="ti ti-trash"></span> この予定を消す</button>';
+  showOv('ovPlan', keep, y);
+  numMap($('planMap'), pts, true); fillFc($('planBody'));
+  $('plBack').onclick = () => { $('ovPlan').classList.remove('on'); curPlan = null; };
+  $('plEdit').onclick = () => openPlanForm(id);
+  $('planBody').querySelectorAll('[data-psh]').forEach(b => b.onclick = () => openShrine(b.dataset.psh));
+  $('planBody').querySelectorAll('[data-prec]').forEach(b => b.onclick = () => recordAt(b.dataset.prec, p.d));
+  if ($('plRoute')) $('plRoute').onclick = () => {
+    if (pts.length === 1) { window.open(routeUrls(S.find(s => s.lat != null)).g, '_blank', 'noopener'); return; }
+    RT.plan = id; RT.step = 'order'; RT.order = S.filter(s => s.lat != null).map(s => ({ key: s.id, n: s.n, sub: placeLb(s), lat: s.lat, lon: s.lon }));
+    $('ovRoute').classList.remove('on'); $('ovRoute').classList.add('on'); renderRoute(); $('ovRoute').scrollTop = 0;
+  };
+  if ($('plIcs')) $('plIcs').onclick = () => saveFile(new Blob([planIcs(p)], { type: 'text/calendar' }), 'peregrina-' + p.d + '.ics');
+  $('plDel').onclick = () => ask('「' + planNm(p) + '」の予定を消します。元には戻せません（寺社や参拝の記録は消えません）。', '予定を消す', async () => {
+    try { const r = await call('delPlan', id); D = r.data; cache(); $('ovPlan').classList.remove('on'); curPlan = null; renderAll(); toast('予定を消しました'); }
+    catch (e) { if (e.message !== 'AUTH') toast(msgOf(e)); }
+  });
+}
+// カレンダー用のファイル（.ics）：終日の予定。前の日の18時に知らせる
+function planIcs(p) {
+  const e = t => String(t).replace(/([\\;,])/g, '\\$1').replace(/\r?\n/g, '\\n'), S = planSh(p);
+  // 1行 75 バイトまで（漢字は3バイト）なので、折り返す
+  const fold = l => { let o = '', n = 0; for (const ch of l) { const b = new TextEncoder().encode(ch).length; if (n + b > 73) { o += '\r\n '; n = 1; } o += ch; n += b; } return o; };
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Peregrina//JP', 'BEGIN:VEVENT', 'UID:' + p.id + '@peregrina', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d+/g, ''),
+    'DTSTART;VALUE=DATE:' + p.d.replace(/-/g, ''), 'DTEND;VALUE=DATE:' + addDays(p.d, 1).replace(/-/g, ''), 'SUMMARY:' + e(planNm(p)), 'DESCRIPTION:' + e(S.map((s, i) => (i + 1) + '. ' + s.n).join('\n') + (p.m ? '\n' + p.m : ''))];
+  if (S[0] && placeLb(S[0])) L.push('LOCATION:' + e(S[0].n + '（' + placeLb(S[0]) + '）'));
+  L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT6H', 'DESCRIPTION:' + e('明日は ' + planNm(p)), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR');
+  return L.map(fold).join('\r\n') + '\r\n';
+}
+let PF = null;
+function openPlanForm(id, init) {
+  const p = id ? planById(id) : null;
+  PF = { id, s: p ? planSh(p).map(s => s.id) : (init && init.s) || [], res: null, busy: false };
+  $('pformBody').innerHTML = ovHead('pfBack', p ? '予定を編集' : '予定を作る') + `<form class="fm" id="pfForm" autocomplete="off" novalidate>
+  <label for="pfD">行く日（未定なら空のまま）</label><input type="date" id="pfD" value="${esc(p ? p.d : (init && init.d) || '')}"><div id="pfK"></div>
+  <label>行く寺社</label><div id="pfS"></div>
+  <div class="srch" style="margin-top:8px"><input id="pfQ" type="search" placeholder="ほかの寺社を名前・読みで検索" enterkeyhint="search" aria-label="寺社を検索"><button type="button" class="btn" id="pfGo" aria-label="検索"><span class="ti ti-search"></span></button></div><div id="pfR"></div>
+  <label for="pfN">予定の名前（なくても可）</label><input id="pfN" maxlength="40" value="${esc(p ? p.n : '')}" placeholder="鎌倉めぐり">
+  <label for="pfM">メモ（なくても可）</label><textarea id="pfM" maxlength="500" placeholder="9時に北鎌倉駅。御朱印の受付は16時まで">${esc(p ? p.m : '')}</textarea>
+  <div class="err" id="pfE" role="alert"></div><button class="btn pri" id="pfSave" style="width:100%;margin-top:8px">保存する</button></form>`;
+  showOv('ovPform'); drawPf();
+  const ky = () => { $('pfK').innerHTML = $('pfD').value ? koyoTags($('pfD').value) : ''; }; ky(); $('pfD').oninput = $('pfD').onchange = ky;
+  $('pfBack').onclick = () => $('ovPform').classList.remove('on');
+  const find = async () => {
+    const q = $('pfQ').value.trim(); if (!q) return;
+    const own = SH().filter(s => (s.n + ' ' + (s.yo || '')).includes(q)).slice(0, 6).map(s => ({ id: s.id, n: s.n, sub: placeLb(s) }));
+    PF.res = own; PF.busy = true; drawPfR();
+    try { const r = await call('searchShrines', q); (r.items || []).forEach(c => { const sv = savedOf(c); if (sv ? !PF.res.some(x => x.id === sv.id) : true) PF.res.push(sv ? { id: sv.id, n: sv.n, sub: placeLb(sv) } : { c, n: c.n, sub: placeLb(c) || c.desc || '' }); }); }
+    catch (e) { if (e.message !== 'AUTH') toast(msgOf(e)); }
+    PF.busy = false; drawPfR();
+  };
+  $('pfGo').onclick = find; $('pfQ').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); find(); } };
+  $('pfR').onclick = async e => {
+    const b = e.target.closest('[data-pr]'); if (!b || PF.busy) return; const c = PF.res[+b.dataset.pr]; let sid = c.id;
+    if (!sid) {
+      PF.busy = true; drawPfR('寺社を調べています…');
+      try { let d = c.c; try { d = await call('shrineDetail', c.c); } catch (x) { if (x.message === 'AUTH') throw x; } const r = await call('saveShrine', Object.assign({}, d, { wish: true })); D = r.data; cache(); sid = r.shrine.id; renderAll(); toast('行きたい寺社にも追加しました'); }
+      catch (x) { PF.busy = false; drawPfR(); if (x.message !== 'AUTH') toast(msgOf(x)); return; }
+      PF.busy = false;
+    }
+    if (!PF.s.includes(sid)) PF.s.push(sid); PF.res = null; $('pfQ').value = ''; drawPf(); drawPfR();
+  };
+  $('pfS').onclick = e => {
+    const b = e.target.closest('[data-pf]'); if (!b) return; const [k, i] = b.dataset.pf.split(':'), n = +i, A = PF.s;
+    if (k === 'add') A.push(i); else if (k === 'x') A.splice(n, 1); else { const j = k === 'up' ? n - 1 : n + 1; [A[n], A[j]] = [A[j], A[n]]; }
+    drawPf();
+  };
+  $('pfForm').onsubmit = async e => {
+    e.preventDefault(); const b = $('pfSave');
+    if (!PF.s.length) { $('pfE').textContent = '行く寺社を1か所以上選んでください'; return; }
+    b.disabled = true; $('pfE').textContent = '';
+    try { const r = await call('savePlan', { id: PF.id || undefined, d: $('pfD').value, n: $('pfN').value, m: $('pfM').value, s: PF.s }); D = r.data; cache(); $('ovPform').classList.remove('on'); renderAll(); openPlan(r.plan.id); toast('予定を保存しました'); }
+    catch (x) { if (x.message !== 'AUTH') $('pfE').textContent = msgOf(x); }
+    finally { b.disabled = false; }
+  };
+}
+function drawPf() {
+  const A = PF.s, W = SH().filter(s => s.wish && !A.includes(s.id));
+  $('pfS').innerHTML = (A.length ? A.map((id, i) => { const s = shById(id) || { n: '' }; return `<div class="rtrow"><span class="dnum">${i + 1}</span><div class="tx"><div class="t1">${esc(s.n)}</div><div class="t2">${esc(s.p || '')}</div></div><button type="button" class="ib" data-pf="up:${i}" aria-label="ひとつ前へ"${i ? '' : ' disabled'}><span class="ti ti-arrow-up"></span></button><button type="button" class="ib" data-pf="dn:${i}" aria-label="ひとつ後へ"${i < A.length - 1 ? '' : ' disabled'}><span class="ti ti-arrow-down"></span></button><button type="button" class="ib" data-pf="x:${i}" aria-label="外す"><span class="ti ti-x"></span></button></div>`; }).join('') : '<p class="note" style="margin:0">まだ選んでいません。</p>')
+    + (W.length ? `<div style="font-size:12px;color:var(--mute);margin-top:10px">行きたい寺社から選ぶ</div><div class="chips">${W.map(s => `<button type="button" class="chip" data-pf="add:${esc(s.id)}">＋ ${esc(s.n)}</button>`).join('')}</div>` : '');
+}
+function drawPfR(msg) {
+  const R = PF.res;
+  $('pfR').innerHTML = (R ? (R.length ? '<div class="res">' + R.slice(0, 10).map((c, i) => `<div class="row" data-pr="${i}" role="button" tabindex="0"><div class="tx"><div class="t1">${esc(c.n)}</div><div class="t2">${esc(c.sub)}</div></div>${c.id ? '<span class="tag" style="background:var(--surf);color:var(--mute)">保存済み</span>' : ''}</div>`).join('') + '</div>' : PF.busy ? '' : '<p class="note">見つかりませんでした。</p>') : '') + (PF.busy ? `<p class="note">${msg || '探しています…'}</p>` : '');
+}
+
+/* ---- 参拝カレンダー ---- */
+const CL = { y: 0, m: 0, mode: 'm', sel: '' };
+const ymdS = (y, m, d) => y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+function calDays(pre) { const by = {}; (D ? D.visits : []).forEach(v => { if (v.d.startsWith(pre)) (by[v.d] = by[v.d] || []).push(v); }); return by; }
+const calSum = by => { const L = Object.values(by).flat(); return '参拝 ' + L.length + '回・御朱印 ' + L.reduce((a, v) => a + (v.g || []).length, 0) + '体'; };
+function openCal(d) {
+  if (d || !CL.y) { const [y, m] = (d || today()).split('-').map(Number); CL.y = y; CL.m = m; }
+  CL.sel = ''; CL.mode = 'm'; drawCal(); showOv('ovCal');
+}
+function calMove(n) { if (CL.mode === 'y') CL.y += n; else { const k = CL.y * 12 + CL.m - 1 + n; CL.y = Math.floor(k / 12); CL.m = k % 12 + 1; } CL.sel = ''; drawCal(); }
+function drawCal() {
+  const { y, m, mode } = CL, pre = mode === 'y' ? y + '-' : ymdS(y, m, 1).slice(0, 8), by = calDays(pre), T = today();
+  let H = ovHead('clBack', '参拝カレンダー', mode === 'm' ? '<button type="button" class="dirb" id="clImg"><span class="ti ti-share"></span> 画像</button>' : '')
+    + `<div class="seg" id="clMode"><button type="button" data-cm="m"${mode === 'm' ? ' class="on"' : ''} aria-pressed="${mode === 'm'}">月</button><button type="button" data-cm="y"${mode === 'y' ? ' class="on"' : ''} aria-pressed="${mode === 'y'}">年</button></div>`
+    + `<div class="clh"><button type="button" class="ib" id="clP" aria-label="前へ"><span class="ti ti-chevron-left"></span></button><b>${y}年${mode === 'm' ? m + '月' : ''}</b><button type="button" class="ib" id="clN" aria-label="次へ"><span class="ti ti-chevron-right"></span></button></div>`;
+  if (mode === 'm') {
+    const f = new Date(y, m - 1, 1).getDay(), n = new Date(y, m, 0).getDate();
+    H += '<div class="cal" id="calG">' + '日月火水木金土'.split('').map((w, i) => `<span class="cw${i === 0 ? ' su' : i === 6 ? ' sa' : ''}">${w}</span>`).join('') + '<i></i>'.repeat(f);
+    for (let d = 1; d <= n; d++) {
+      const s = ymdS(y, m, d), vs = by[s] ? dayVs(s) : [], gs = vs.flatMap(v => v.g || []), im = gs.find(g => g.img), k = KY(s), w = (f + d - 1) % 7, pl = PLANS().some(p => p.d === s);
+      H += `<button type="button" class="cd${s === T ? ' td' : ''}${s === CL.sel ? ' on' : ''}" data-cd="${s}" aria-label="${m}月${d}日${vs.length ? '・参拝 ' + vs.length + '回' : ''}${pl ? '・予定あり' : ''}"><span class="n${w === 0 || (k && k.hol) ? ' su' : w === 6 ? ' sa' : ''}">${d}${pl ? '<em class="ti ti-flag"></em>' : ''}${k && k.luck.length ? '<em>★</em>' : ''}</span>`
+        + (im ? `<span class="ct"><img data-pid="${esc(im.img.t)}" alt="">${gs.length > 1 ? '<b>' + gs.length + '</b>' : ''}</span>` : vs.length ? '<span class="cv"><span class="ti ti-rubber-stamp"></span></span>' : k ? `<span class="rk">${k.rk}</span>` : '') + '</button>';
+    }
+    H += `</div><p class="cls">${calSum(by)}</p>` + (window.KOYOMI && LS.get('pg.koyo') !== '0' ? '<p class="note" style="margin-top:2px">★ 一粒万倍日・天赦日　<span class="ti ti-flag"></span> 予定</p>' : '<p class="note" style="margin-top:2px"><span class="ti ti-flag"></span> 予定</p>') + '<div id="clSel"></div>';
+  } else {
+    H += '<div class="cyr">' + Array.from({ length: 12 }, (_, i) => {
+      const p2 = ymdS(y, i + 1, 1).slice(0, 8), L = Object.keys(by).filter(d => d.startsWith(p2)), f = new Date(y, i, 1).getDay(), n = new Date(y, i + 1, 0).getDate(), c = L.reduce((a, d) => a + by[d].length, 0);
+      return `<button type="button" data-cy="${i + 1}"><b>${i + 1}月</b><small>${c ? c + '回' : ''}</small><span class="cdt">${'<i class="o"></i>'.repeat(f)}${Array.from({ length: n }, (_, d) => `<i${by[ymdS(y, i + 1, d + 1)] ? ' class="v"' : ''}></i>`).join('')}</span></button>`;
+    }).join('') + `</div><p class="cls">${calSum(by)}</p>`;
+  }
+  $('calBody').innerHTML = H; fillPhotos($('calBody')); if (CL.sel) calSel(CL.sel);
+  $('clBack').onclick = () => $('ovCal').classList.remove('on');
+  $('clP').onclick = () => calMove(-1); $('clN').onclick = () => calMove(1);
+  $('clMode').onclick = e => { const b = e.target.closest('[data-cm]'); if (b && b.dataset.cm !== CL.mode) { CL.mode = b.dataset.cm; CL.sel = ''; drawCal(); } };
+  $('calBody').querySelectorAll('[data-cy]').forEach(b => b.onclick = () => { CL.m = +b.dataset.cy; CL.mode = 'm'; drawCal(); });
+  if ($('clImg')) $('clImg').onclick = () => calImage().catch(e => toast(msgOf(e)));
+  const G = $('calG'); if (!G) return;
+  let sx = null, sy = 0, moved = false;
+  G.ontouchstart = e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; moved = false; };
+  G.ontouchend = e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.8) { moved = true; e.preventDefault(); calMove(dx < 0 ? 1 : -1); } };
+  G.onclick = e => { const b = e.target.closest('[data-cd]'); if (!b || moved) return; CL.sel = CL.sel === b.dataset.cd ? '' : b.dataset.cd; G.querySelectorAll('.cd').forEach(x => x.classList.toggle('on', x.dataset.cd === CL.sel)); calSel(CL.sel, true); };
+}
+// 押した日の中身：参拝・予定・暦
+function calSel(s, sc) {
+  const B = $('clSel'); if (!B) return; if (!s) { B.innerHTML = ''; return; }
+  const vs = dayVs(s), P = PLANS().filter(p => p.d === s);
+  B.innerHTML = `<div class="clb"><b>${mdw(s)}</b>${koyoTags(s)}` + vs.map((v, i) => { const g = (v.g || [])[0], sh = shById(v.s) || { n: '' }; return `<div class="row" data-cv="${i}" role="button" tabindex="0"><div class="tx"><div class="t1">${esc(sh.n)}</div><div class="t2">${(v.g || []).length ? '御朱印 ' + v.g.length + '体' : '参拝だけ'}</div></div>${g && g.img ? `<div class="dth"><img data-pid="${esc(g.img.t)}" alt=""></div>` : ''}</div>`; }).join('')
+    + (vs.length > 1 ? '<button type="button" class="btn" id="clDay" style="width:100%;margin-top:8px"><span class="ti ti-route"></span> この日のめぐりを見る</button>' : '')
+    + P.map(p => `<div class="row" data-cp="${esc(p.id)}" role="button" tabindex="0"><div class="tx"><div class="t1"><span class="ti ti-flag"></span> ${esc(planNm(p))}</div><div class="t2">予定・${planSh(p).length}か所</div></div></div>`).join('')
+    + (s >= today() ? '<button type="button" class="btn" id="clNew" style="width:100%;margin-top:8px"><span class="ti ti-plus"></span> この日に予定を作る</button>' : vs.length ? '' : '<p class="note" style="margin:6px 0 0">この日の参拝の記録はありません。</p>') + '</div>';
+  fillPhotos(B);
+  B.querySelectorAll('[data-cv]').forEach(r => r.onclick = () => { const v = vs[+r.dataset.cv], g = (v.g || [])[0]; if (g) openG(g.id); else openShrine(v.s); });
+  B.querySelectorAll('[data-cp]').forEach(r => r.onclick = () => openPlan(r.dataset.cp));
+  if ($('clDay')) $('clDay').onclick = () => openDay(s);
+  if ($('clNew')) $('clNew').onclick = () => openPlanForm(null, { d: s });
+  if (sc) B.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+// 1か月のカレンダーを1枚の画像に（1080×1350）
+async function calImage() {
+  const b = $('clImg'); b.disabled = true;
+  try {
+    const { y, m } = CL, by = calDays(ymdS(y, m, 1).slice(0, 8)), C = colorsNow(), W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+    try { await document.fonts.load('48px "Shippori Mincho"'); } catch (e) { }
+    await fillPhotos($('calBody'));
+    const x = c.getContext('2d'); x.fillStyle = C.bg; x.fillRect(0, 0, W, H); x.textBaseline = 'top';
+    x.fillStyle = C.acc; x.font = '500 72px ' + TFONT; x.fillText(y + '年' + m + '月', 60, 60);
+    x.fillStyle = C.mute; x.font = '30px ' + SFONT; x.fillText(calSum(by), 62, 152);
+    const f = new Date(y, m - 1, 1).getDay(), n = new Date(y, m, 0).getDate(), rows = Math.ceil((f + n) / 7), gw = (W - 120 - 6 * 10) / 7, gh = Math.min(200, (H - 270 - 90 - rows * 10) / rows);
+    x.textAlign = 'center'; '日月火水木金土'.split('').forEach((w, i) => { x.fillStyle = i === 0 ? '#d0564a' : C.mute; x.font = '24px ' + SFONT; x.fillText(w, 60 + i * (gw + 10) + gw / 2, 218); });
+    for (let d = 1; d <= n; d++) {
+      const k = f + d - 1, X = 60 + (k % 7) * (gw + 10), Y = 262 + Math.floor(k / 7) * (gh + 10), vs = by[ymdS(y, m, d)] || [], gs = vs.flatMap(v => v.g || []), g = gs.find(q => q.img);
+      x.fillStyle = C.surf; x.fillRect(X, Y, gw, gh);
+      const im = await imgOf(g ? MEM[g.img.t] : null);
+      if (im) { x.save(); x.beginPath(); x.rect(X, Y, gw, gh); x.clip(); const s = Math.max(gw / im.width, gh / im.height); x.drawImage(im, X + (gw - im.width * s) / 2, Y + (gh - im.height * s) / 2, im.width * s, im.height * s); x.restore(); x.fillStyle = 'rgba(0,0,0,.55)'; x.fillRect(X, Y, 42, 34); }
+      x.fillStyle = im ? '#fff' : vs.length ? C.acc : C.mute; x.font = (vs.length ? '700 ' : '') + '24px ' + SFONT; x.fillText(String(d), X + 21, Y + 6);
+      if (gs.length > 1) { x.fillStyle = '#c0463a'; x.beginPath(); x.arc(X + gw - 22, Y + gh - 22, 18, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = '700 22px ' + SFONT; x.fillText(String(gs.length), X + gw - 22, Y + gh - 33); }
+      else if (!im && vs.length) { x.fillStyle = C.acc; x.font = '22px ' + SFONT; x.fillText('参拝', X + gw / 2, Y + gh / 2); }
+    }
+    x.fillStyle = C.acc; x.font = '28px ' + TFONT; x.textAlign = 'right'; x.fillText('Peregrina', W - 60, H - 60);
+    await saveFile(await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.9)), 'peregrina-' + ymdS(y, m, 1).slice(0, 7) + '.jpg');
+  } finally { b.disabled = false; }
+}
+
+/* ---- 御朱印帳を PDF・1枚の画像にする（端末の中で作る） ---- */
+const PO = { kind: 'pdf', per: 1, cover: true, n: true, d: true, w: true, m: false };
+let poRun = 0;
+const bookGs = id => allG().filter(o => o.g.b === id).sort((a, b) => a.g.p - b.g.p);
+// 1ページに入れる御朱印を決める。見開きは4体のとき横1段を使う
+function poPages(L) {
+  const P = PO.cover ? [{ cover: true }] : []; let cur = null, used = 0;
+  L.forEach(o => {
+    const wide = PO.per === 4 && o.g.two; if (wide && used % 2) used++;
+    if (!cur || used + (wide ? 2 : 1) > PO.per) { cur = { it: [] }; P.push(cur); used = 0; }
+    cur.it.push({ o, at: used, wide }); used += wide ? 2 : 1;
+  });
+  return P;
+}
+// A4（595×842）の1ページを、倍率 k で描く。get(g) が写真を返す
+async function poDraw(pg, b, L, k, get) {
+  const c = document.createElement('canvas'); c.width = Math.round(595 * k); c.height = Math.round(842 * k);
+  const x = c.getContext('2d'); x.scale(k, k); x.fillStyle = '#fff'; x.fillRect(0, 0, 595, 842); x.textBaseline = 'top'; x.textAlign = 'center';
+  if (pg.cover) {
+    x.fillStyle = b.col; x.fillRect(147, 130, 300, 420);
+    const im = b.cov ? await get(b.cov) : null; if (im) { const s = Math.max(300 / im.width, 420 / im.height); x.save(); x.beginPath(); x.rect(147, 130, 300, 420); x.clip(); x.drawImage(im, 297 - im.width * s / 2, 340 - im.height * s / 2, im.width * s, im.height * s); x.restore(); }
+    x.fillStyle = '#1e1b18'; x.font = '500 34px ' + TFONT; x.fillText(fitText(x, b.n, 480), 297, 590);
+    x.fillStyle = '#6f665c'; x.font = '14px ' + SFONT; const ds = L.map(o => o.v.d).sort();
+    [b.from ? b.from + 'で受けた御朱印帳' : '', ds.length ? wdate(ds[0]) + ' 〜 ' + wdate(ds[ds.length - 1]) : '', '御朱印 ' + L.length + '体'].filter(Boolean).forEach((t, i) => x.fillText(t, 297, 645 + i * 24));
+    return c;
+  }
+  const M = 40, cols = PO.per === 4 ? 2 : 1, rows = PO.per === 1 ? 1 : 2, gap = 18, cw = (595 - M * 2 - gap * (cols - 1)) / cols, ch = (842 - M * 2 - gap * (rows - 1)) / rows, fs = PO.per === 1 ? 20 : PO.per === 2 ? 16 : 13;
+  for (const i of pg.it) {
+    const { v, g } = i.o, s = shById(v.s) || { n: '' }, X = M + (i.at % cols) * (cw + gap), Y = M + Math.floor(i.at / cols) * (ch + gap), w = i.wide ? 595 - M * 2 : cw;
+    const T = [], memo = PO.m ? String(g.m || v.m || '').replace(/\s+/g, ' ') : '';
+    if (PO.n && s.n) T.push([s.n, '500 ' + fs + 'px ' + TFONT, '#1e1b18', fs * 1.5]);
+    const dl = [PO.d ? wdate(v.d) : '', PO.w ? v.w || '' : ''].filter(Boolean).join('・'); if (dl) T.push([dl, fs * .62 + 'px ' + SFONT, '#6f665c', fs * 1.05]);
+    if (memo) T.push([memo, fs * .62 + 'px ' + SFONT, '#3a352f', fs * 1.05]);
+    const th = T.reduce((a, t) => a + t[3], 0), ih = ch - th - (th ? 8 : 0), im = g.img ? await get(g.img) : null; let bot = Y + ih;
+    if (im) { const q = Math.min(w / im.width, ih / im.height), dw = im.width * q, dh = im.height * q; x.imageSmoothingQuality = 'high'; x.drawImage(im, X + (w - dw) / 2, Y + (ih - dh) / 2, dw, dh); bot = Y + (ih + dh) / 2; }
+    else { x.strokeStyle = '#ccc'; x.strokeRect(X + w * .2, Y, w * .6, ih); x.fillStyle = '#999'; x.font = '12px ' + SFONT; x.fillText('写真なし', X + w / 2, Y + ih / 2); }
+    let ty = bot + 8; T.forEach(t => { x.fillStyle = t[2]; x.font = t[1]; x.fillText(fitText(x, t[0], w), X + w / 2, ty); ty += t[3]; });
+  }
+  return c;
+}
+// JPEG を並べただけの PDF（A4 縦）
+function pdfOf(jpgs) {
+  const enc = new TextEncoder(), parts = [], off = []; let len = 0;
+  const put = s => { const u = typeof s === 'string' ? enc.encode(s) : s; parts.push(u); len += u.length; }, obj = (n, s) => { off[n] = len; put(n + ' 0 obj\n' + s + '\nendobj\n'); };
+  put('%PDF-1.4\n'); put(new Uint8Array([37, 226, 227, 207, 211, 10]));
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, '<< /Type /Pages /Count ' + jpgs.length + ' /Kids [' + jpgs.map((_, i) => 3 + i * 3 + ' 0 R').join(' ') + '] >>');
+  jpgs.forEach((j, i) => {
+    const n = 3 + i * 3, ct = 'q 595 0 0 842 0 0 cm /I Do Q';
+    obj(n, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /I ' + (n + 1) + ' 0 R >> >> /Contents ' + (n + 2) + ' 0 R >>');
+    off[n + 1] = len; put(n + 1 + ' 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + j.w + ' /Height ' + j.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + j.u.length + ' >>\nstream\n'); put(j.u); put('\nendstream\nendobj\n');
+    obj(n + 2, '<< /Length ' + ct.length + ' >>\nstream\n' + ct + '\nendstream');
+  });
+  const x = len, N = 3 + jpgs.length * 3;
+  put('xref\n0 ' + N + '\n0000000000 65535 f \n' + Array.from({ length: N - 1 }, (_, i) => String(off[i + 1]).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<< /Size ' + N + ' /Root 1 0 R >>\nstartxref\n' + x + '\n%%EOF\n');
+  return new Blob(parts, { type: 'application/pdf' });
+}
+const jpgBlob = (c, q) => new Promise(ok => c.toBlob(ok, 'image/jpeg', q));
+async function poThumbs(L, b) { const h = document.createElement('div'); h.innerHTML = L.filter(o => o.g.img).map(o => `<img data-pid="${esc(o.g.img.t)}">`).join('') + (b.cov ? `<img data-pid="${esc(b.cov.t)}">` : ''); await fillPhotos(h); }
+// 1枚の画像：帳の御朱印を全部並べる
+async function poSheet(b, L) {
+  const n = L.reduce((a, o) => a + (o.g.two ? 2 : 1), 0), cols = n <= 4 ? 2 : n <= 9 ? 3 : n <= 20 ? 4 : n <= 36 ? 6 : 8, W = 1600, P = 70, gap = 20, cw = (W - P * 2 - gap * (cols - 1)) / cols, ih = cw * 16 / 11, cap = (PO.n ? 34 : 0) + (PO.d ? 28 : 0), C = colorsNow();
+  let k = 0; const at = L.map(o => { const s = o.g.two ? 2 : 1; if (k % cols + s > cols) k += cols - k % cols; const r = k; k += s; return r; }), rows = Math.ceil(k / cols), H = Math.round(220 + rows * (ih + cap + gap) + 90), c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'); x.fillStyle = C.bg; x.fillRect(0, 0, W, H); x.textBaseline = 'top'; x.fillStyle = C.acc; x.font = '500 76px ' + TFONT; x.fillText(fitText(x, b.n, W - P * 2), P, 60);
+  const ds = L.map(o => o.v.d).sort(); x.fillStyle = C.mute; x.font = '30px ' + SFONT; x.fillText('御朱印 ' + L.length + '体・' + sdate(ds[0]) + ' 〜 ' + sdate(ds[ds.length - 1]), P + 2, 156);
+  for (let i = 0; i < L.length; i++) {
+    const { v, g } = L[i], X = P + (at[i] % cols) * (cw + gap), Y = 220 + Math.floor(at[i] / cols) * (ih + cap + gap), w = g.two ? cw * 2 + gap : cw, im = await imgOf(g.img ? MEM[g.img.t] : null);
+    x.fillStyle = C.paper; x.fillRect(X, Y, w, ih);
+    if (im) { const s = Math.min(w / im.width, ih / im.height), dw = im.width * s, dh = im.height * s; x.drawImage(im, X + (w - dw) / 2, Y + (ih - dh) / 2, dw, dh); }
+    x.textAlign = 'center'; if (PO.n) { x.fillStyle = C.ink; x.font = '24px ' + TFONT; x.fillText(fitText(x, (shById(v.s) || {}).n || '', w), X + w / 2, Y + ih + 7); } if (PO.d) { x.fillStyle = C.mute; x.font = '19px ' + SFONT; x.fillText(sdate(v.d), X + w / 2, Y + ih + (PO.n ? 38 : 7)); } x.textAlign = 'left';
+  }
+  x.fillStyle = C.acc; x.font = '32px ' + TFONT; x.textAlign = 'right'; x.fillText('Peregrina', W - P, H - 66);
+  return c;
+}
+function openOut(bid, kind) {
+  const b = bookById(bid); if (!b) return; const L = bookGs(bid);
+  if (!L.length) { toast('この御朱印帳には、まだ御朱印がありません'); return; }
+  if (kind) PO.kind = kind;
+  const ck = (k, t) => `<label><input type="checkbox" data-po="${k}"${PO[k] ? ' checked' : ''}> ${t}</label>`, pdf = () => PO.kind === 'pdf';
+  const draw = async () => {
+    const my = ++poRun, P = poPages(L); let out = null;
+    $('outBody').innerHTML = ovHead('ouBack', '御朱印帳を書き出す') + `<p class="note" style="margin-top:0">「${esc(b.n)}」・御朱印 ${L.length}体</p>
+    <div class="seg" id="ouK"><button type="button" data-ok="pdf"${pdf() ? ' class="on"' : ''}>PDF（印刷用）</button><button type="button" data-ok="img"${pdf() ? '' : ' class="on"'}>1枚の画像</button></div>
+    ${pdf() ? `<label style="font-size:13px;color:var(--mute)">1ページに入れる数</label><div class="seg" id="ouP">${[1, 2, 4].map(n => `<button type="button" data-op="${n}"${PO.per === n ? ' class="on"' : ''}>${n}体</button>`).join('')}</div>` : ''}
+    <div class="shopt">${pdf() ? ck('cover', '表紙') : ''}${ck('n', '寺社名')}${ck('d', '参拝日')}${pdf() ? ck('w', '天気') + ck('m', 'メモ') : ''}</div>
+    <div class="oupv" id="ouV"><span class="note">見本を作っています…</span></div>
+    <p class="note" id="ouN">${pdf() ? 'A4・' + P.length + 'ページ' : ''}</p>
+    <button type="button" class="btn pri" id="ouGo" style="width:100%"${pdf() ? '' : ' disabled'}>${pdf() ? '<span class="ti ti-file-type-pdf"></span> PDF を作る' : '<span class="ti ti-share"></span> 保存・送る'}</button>
+    <p class="note">この端末の中で作ります。${pdf() ? '写真を1枚ずつ読むので、御朱印が多いと少し時間がかかります。' : '写真に保存したり、LINE などで送ったりできます。'}</p>`;
+    $('ouBack').onclick = () => { poRun++; $('ovOut').classList.remove('on'); };
+    $('ouK').onclick = e => { const t = e.target.closest('[data-ok]'); if (t && t.dataset.ok !== PO.kind) { PO.kind = t.dataset.ok; draw(); } };
+    if ($('ouP')) $('ouP').onclick = e => { const t = e.target.closest('[data-op]'); if (t && +t.dataset.op !== PO.per) { PO.per = +t.dataset.op; draw(); } };
+    $('outBody').querySelectorAll('[data-po]').forEach(i => i.onchange = () => { PO[i.dataset.po] = i.checked; draw(); });
+    $('ouGo').onclick = async () => {
+      if (out) { await saveFile(out, 'peregrina-' + b.n.replace(/[\\/:*?"<>|\s]/g, '') + (pdf() ? '.pdf' : '.jpg')); return; }
+      if (!pdf()) return;
+      const go = $('ouGo'); go.disabled = true; const J = [];
+      try {
+        for (let i = 0; i < P.length; i++) {
+          go.textContent = 'PDF を作っています（' + (i + 1) + '/' + P.length + '）…';
+          const c = await poDraw(P[i], b, L, 2.6, async f => { const u = await fullPhoto(f.f); if (!u) throw new Error('写真を読み込めませんでした'); return imgOf(u); });
+          J.push({ w: c.width, h: c.height, u: new Uint8Array(await (await jpgBlob(c, .86)).arrayBuffer()) });
+          if (my !== poRun) return;
+        }
+        out = pdfOf(J); $('ouN').textContent = 'できました：A4・' + P.length + 'ページ・' + (out.size / 1048576).toFixed(1) + 'MB';
+        go.innerHTML = '<span class="ti ti-share"></span> PDF を保存・送る'; go.disabled = false;
+      } catch (e) { if (my !== poRun) return; go.disabled = false; go.textContent = 'もう一度作る'; if (e.message !== 'AUTH') toast(msgOf(e)); }
+    };
+    try { await document.fonts.load('48px "Shippori Mincho"'); } catch (e) { }
+    await poThumbs(L, b); if (my !== poRun) return;
+    if (pdf()) {
+      const S = []; for (const p of P.slice(0, 5)) { S.push((await poDraw(p, b, L, .9, f => imgOf(MEM[f.t]))).toDataURL('image/jpeg', .8)); if (my !== poRun) return; }
+      $('ouV').innerHTML = S.map((u, i) => `<img src="${u}" alt="${i + 1}ページ目の見本">`).join('') + (P.length > 5 ? `<span class="note">ほか ${P.length - 5}ページ</span>` : '');
+    } else {
+      const c = await poSheet(b, L), bl = await jpgBlob(c, .9); if (my !== poRun) return;
+      out = bl; $('ouV').innerHTML = `<img class="one" src="${c.toDataURL('image/jpeg', .8)}" alt="画像の見本">`; $('ouN').textContent = c.width + '×' + c.height + '・' + (bl.size / 1048576).toFixed(1) + 'MB'; $('ouGo').disabled = false;
+    }
+  };
+  draw(); showOv('ovOut');
+}
+$('bkOut').onclick = () => openOut(bk.id);
 
 start();
 }

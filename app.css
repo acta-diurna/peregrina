@@ -463,3 +463,51 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .rtrow .t2{font-size:12px;color:var(--mute)}
 .rtrow .ib{width:34px;height:34px;min-height:34px}
 .rtrow .ib:disabled{opacity:.25}
+
+/* 写真の明るさ・色 */
+.crop .cadj{position:relative;z-index:2;width:100%;max-width:420px;margin-top:4px}
+.crop .csl{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px}
+.crop .csl b{font-weight:500;width:58px;flex:none}
+.crop .csl small{color:#aaa;font-size:11px;width:38px;flex:none;text-align:center}
+.crop .csl input{flex:1;min-width:0;height:30px;margin:0;accent-color:var(--acc);touch-action:none}
+.crop .clnk{display:block;margin:6px auto 0;background:none;border:0;color:#bbb;font:inherit;font-size:13px;text-decoration:underline;min-height:34px;cursor:pointer}
+.crop .clnk:disabled,.crop .cbt .btn:disabled{opacity:.4}
+
+/* 公式 SNS のリンク */
+.lks{display:flex;flex-wrap:wrap;gap:8px}
+.lks .btn{padding:8px 12px;min-height:40px;font-size:14px}
+/* 参拝の予定 */
+.plc{margin-top:16px}
+.dayb.plc small{display:block}
+.plw,.dayb.plc .plw{color:var(--acc)}
+.fcl{font-size:14px;margin-top:8px;min-height:20px}
+/* 参拝カレンダー */
+.clh{display:flex;align-items:center;justify-content:space-between}
+.clh b{font-family:var(--tf);font-size:20px;font-weight:500}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;touch-action:pan-y}
+.cal .cw{text-align:center;font-size:11px;color:var(--mute);padding:4px 0}
+.cal .su{color:#d0564a}.cal .sa{color:#5b8fd0}
+.cd{display:flex;flex-direction:column;height:78px;padding:3px;border:1px solid transparent;border-radius:5px;background:var(--surf);color:var(--ink);font:inherit;cursor:pointer;overflow:hidden;min-width:0}
+.cd.td{border-color:var(--acc)}
+.cd.on{outline:2px solid var(--acc)}
+.cd .n{font-size:11px;line-height:15px;text-align:left;white-space:nowrap}
+.cd .n em{font-style:normal;color:var(--acc);font-size:10px;margin-left:2px}
+.cd .rk{font-size:10px;color:var(--mute);margin:auto}
+.cd .cv{margin:auto;color:var(--acc);font-size:18px}
+.cd .ct{position:relative;flex:1;min-height:0;display:block;border-radius:2px;overflow:hidden;background:var(--paper)}
+.cd .ct img{width:100%;height:100%;object-fit:cover;display:block}
+.cd .ct b{position:absolute;right:1px;bottom:1px;min-width:15px;height:15px;border-radius:8px;background:#c0463a;color:#fff;font-size:10px;line-height:15px;text-align:center}
+.cls{text-align:center;font-size:14px;margin:10px 0 0}
+.clb{margin-top:10px;padding:12px 14px;background:var(--surf);border-radius:var(--r)}
+.clb b{font-weight:500}
+.cyr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cyr button{display:block;text-align:left;background:var(--surf);border:0;border-radius:var(--r);padding:9px;color:var(--ink);font:inherit;cursor:pointer}
+.cyr b{font-weight:500;font-size:14px}.cyr small{float:right;font-size:11px;color:var(--acc);line-height:20px}
+.cdt{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-top:6px}
+.cdt i{aspect-ratio:1;border-radius:2px;background:var(--line);opacity:.5}
+.cdt i.v{background:var(--acc);opacity:1}.cdt i.o{visibility:hidden}
+/* 御朱印帳を書き出す */
+.oupv{display:flex;gap:10px;overflow-x:auto;align-items:center;background:var(--surf);border-radius:var(--r);padding:12px;min-height:220px;margin-top:8px}
+.oupv img{height:260px;width:auto;flex:none;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.oupv img.one{height:auto;max-height:50vh;max-width:100%;margin:auto}
+.oupv .note{flex:none;margin:auto}
